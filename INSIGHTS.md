@@ -12,6 +12,13 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · A new top-level package must be added to the pr-self-review routing table
+**What:** `.claude/skills/pr-self-review/references/routing.md` lists modules and path globs explicitly: `security`/`typescript-expert` globs and the "Module rules in every brief" list. A new package (`mcp/` in M4) matches only the built-in `correctness` lens and generic content triggers until it is added, so reviewer briefs miss its `CLAUDE.md` rules. M4 added `mcp/src/**` + `.mcp.json` to `security`, `mcp/src/**` to `typescript-expert`, and `mcp/CLAUDE.md` to the brief rules. The `implementer` cannot do this (it is barred from `.claude/**`), so the main session must. **Why it matters:** Put a "routing.md update (main session)" step into any plan that creates a package. **Where:** `.claude/skills/pr-self-review/references/routing.md`
+
+### 2026-12-05 · M4 `mcp/` is a fifth package with its own zod 4; "latest review per agent" now has a fourth consumer
+**What:** `@modelcontextprotocol/server` 2.4.0 (verified with `npm view`) depends on `zod ^4.2.0`, so `mcp/` runs zod 4 and does NOT import `@devdigest/shared` (even `import type` would typecheck the zod 3 contracts against zod 4). It re-declares the few API shapes in `mcp/src/adapters/schemas.ts` and `mcp/src/domain/types.ts` and `safeParse`s every response. It also carries its own `latestReviewPerAgent` (`mcp/src/domain/findings.ts`), next to the server `pulls/status.ts` and client `findings-summary/helpers.ts` copies. The server's seeded agents use provider `openrouter`, which the `MockLLMProvider` overrides (`openai`/`anthropic`) cannot serve, so `server/test/mcp-bridge.it.test.ts` creates its own `openai` agent via `POST /agents`. **Why it matters:** A change to the latest-per-agent rule, or to a field `mcp/` reads (`Review`, `RunSummary`, `PrMeta`, `Agent`, `Convention`), now also needs `mcp/` updated; the typecheck cannot catch it (no shared types), only `mcp/test/*` and the bridge test do. This closes the Open Question "MCP TS SDK v2 needs zod ^4.2". **Where:** `mcp/`, `server/test/mcp-bridge.it.test.ts`, plan `specs/plans/m4-devdigest-mcp.md`
+
+
 ### 2026-11-28 · Smart Diff was half-built too; "latest review per agent" now has a third consumer
 **What:** Before Smart Diff, `SmartDiffRole`/`SmartDiff` (`contracts/brief.ts`), `SmartDiffResponse` (`review-api.ts`) and `prReview.smartDiff` i18n keys existed unused, with no route. The new `GET /pulls/:id/smart-diff` (`server/src/modules/smart-diff/`) computes `finding_lines` via the server `latestReviewPerAgent` (imported from `pulls/status.ts`), but the client `DiffTab` ignores `finding_lines` and derives counters/dots/inline cards from `usePrReviews` + the client `latestReviewPerAgent`, so they stay consistent with the cards and update through the existing `["reviews"]` invalidation. Classification order (check order boilerplate → tests → wiring → docs, core fallback) lives only in `smart-diff/constants.ts`; `classify.ts` is pure so it can filter files before prompt assembly later. **Why it matters:** A change to the latest-per-agent rule (e.g. excluding dismissed findings) now touches three places: PR-list counts, smart-diff `finding_lines`, and the Files changed indicators. **Where:** `server/src/modules/smart-diff/service.ts`, `client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/DiffTab.tsx`, plan `specs/plans/m4-smart-diff.md`
 
@@ -53,6 +60,9 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 
 ## Open Questions
 <!-- Unresolved or unverified — not yet safe to act on. -->
+
+### 2026-12-04 · MCP TS SDK v2 needs zod ^4.2, and the repo is on zod 3.25
+**What:** Per the `researcher` report (GitHub API, not installed here): `@modelcontextprotocol/server` 2.x (v2 on `main`) depends on `zod ^4.2.0`, and its docs import `zod/v4`. `server/package.json` pins `zod ^3.25.76`, and the `@devdigest/shared` contracts are written in zod 3. It is unverified whether SDK v2 `registerTool` accepts schemas built from zod 3.25's `zod/v4` subpath, and what zod range SDK 1.x (`@modelcontextprotocol/sdk`) uses. **Why it matters:** For M4 `devdigest-mcp`, choose the SDK line and the zod strategy before planning. Don't pass `@devdigest/shared` schemas as tool `inputSchema` without checking this first. **Where:** `server/package.json`, `server/src/vendor/shared`, README roadmap M4
 
 ### 2026-11-27 · Subagent permission semantics from the docs, not yet verified here
 **What:** Per code.claude.com/docs/en/sub-agents:
