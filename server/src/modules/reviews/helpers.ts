@@ -39,7 +39,8 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
     title: row.title,
     file: row.file,
     start_line: row.startLine,
-    end_line: row.endLine,
+    // A model can emit an inverted range; never hand the UI end < start.
+    end_line: Math.max(row.endLine, row.startLine),
     rationale: row.rationale,
     suggestion: row.suggestion ?? null,
     confidence: row.confidence,
