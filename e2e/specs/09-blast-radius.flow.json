@@ -12,7 +12,7 @@
     { "cmd": ["wait", "--text", "GET /api/public/items"], "label": "endpoint reached by the caller is shown" },
     { "cmd": ["find", "role", "button", "click", "--name", "Expand bucketKey"], "label": "expand the second symbol" },
     { "cmd": ["wait", "--text", "0 * * * *"], "label": "cron chip is shown" },
-    { "cmd": ["find", "role", "button", "click", "--name", "Graph"], "label": "switch to the Graph view" },
+    { "cmd": ["find", "text", "Graph", "click"], "label": "switch to the Graph view" },
     { "cmd": ["wait", "--text", "endpoints affected"], "label": "graph legend is visible" }
   ]
 }
