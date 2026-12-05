@@ -17,6 +17,8 @@ export interface ContextStore {
   /** The repo if it belongs to the workspace (tenancy guard). */
   getRepo(workspaceId: string, repoId: string): Promise<RepoRef | undefined>;
   agentExists(workspaceId: string, agentId: string): Promise<boolean>;
+  /** Ids of the workspace's enabled agents, oldest first (`created_at`, then `id`). */
+  enabledAgentIds(workspaceId: string): Promise<string[]>;
   skillExists(workspaceId: string, skillId: string): Promise<boolean>;
   /** Saved attachments in saved order. */
   getAgentPaths(agentId: string): Promise<string[]>;

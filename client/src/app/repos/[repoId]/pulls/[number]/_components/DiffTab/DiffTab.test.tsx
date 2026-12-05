@@ -1,9 +1,10 @@
-import { describe, it, expect, afterEach, vi, beforeEach } from "vitest";
+import { describe, it, expect, afterEach, vi, beforeEach, beforeAll } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, PrFile, ReviewRecord, SmartDiffResponse } from "@devdigest/shared";
 import prReview from "../../../../../../../../messages/en/prReview.json";
 import shell from "../../../../../../../../messages/en/shell.json";
+import brief from "../../../../../../../../messages/en/brief.json";
 
 const mutate = vi.fn();
 const state: {
@@ -23,9 +24,18 @@ vi.mock("@/lib/toast", () => ({ notify: { error: vi.fn() } }));
 
 import { DiffTab } from "./DiffTab";
 
+// jsdom has no scrollIntoView; record which element each call was made on.
+const scrolled: Element[] = [];
+beforeAll(() => {
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this);
+  };
+});
+
 afterEach(cleanup);
 beforeEach(() => {
   mutate.mockReset();
+  scrolled.length = 0;
   state.reviews = [];
   state.comments = [];
   state.smart = { data: SMART, isError: false };
@@ -82,13 +92,13 @@ const review = (findings: FindingRecord[]): ReviewRecord =>
 
 function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
+    <NextIntlClientProvider locale="en" messages={{ prReview, shell, brief }}>
       {children}
     </NextIntlClientProvider>
   );
 }
-const renderTab = () =>
-  render(<DiffTab prId="p1" filesCount={2} files={FILES} repoFullName="acme/x" headSha="abc" />, {
+const renderTab = (props: Partial<React.ComponentProps<typeof DiffTab>> = {}) =>
+  render(<DiffTab prId="p1" filesCount={2} files={FILES} repoFullName="acme/x" headSha="abc" {...props} />, {
     wrapper: Providers,
   });
 
@@ -154,5 +164,68 @@ describe("DiffTab", () => {
     renderTab();
     fireEvent.click(screen.getByRole("button", { name: /accept/i }));
     expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "accept", prId: "p1" });
+  });
+});
+
+describe("DiffTab deep link (?file=&line=)", () => {
+  const BIG_LOCK = { path: "pnpm-lock.yaml", additions: 300, deletions: 0, patch: PATCH } as PrFile;
+  const focusFiles = [BIG_LOCK, file("src/config.ts")];
+  const focusables = () => Array.from(document.querySelectorAll('[data-focused="true"]'));
+
+  it("AC-63: expands the role group and the auto-collapsed large file of the target", () => {
+    renderTab({ files: focusFiles, focus: { file: "pnpm-lock.yaml", line: 12 } });
+    expect(screen.getByRole("button", { name: /Boilerplate/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("pnpm-lock.yaml")).toBeInTheDocument();
+    // both files share PATCH: the lock file's diff body is shown in addition to config.ts's
+    expect(screen.getAllByText("redisUrl: x,")).toHaveLength(2);
+  });
+
+  it("without a deep link the large boilerplate file stays collapsed", () => {
+    renderTab({ files: focusFiles });
+    expect(screen.getByRole("button", { name: /Boilerplate/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByText("redisUrl: x,")).toHaveLength(1);
+  });
+
+  it("AC-64: scrolls the new-side target line into view", () => {
+    renderTab({ focus: { file: "src/config.ts", line: 12 } });
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveAttribute("data-focused", "true");
+    expect(scrolled[0]).toHaveTextContent("redisUrl: x,");
+  });
+
+  it("AC-65: highlights the target file card and line only", () => {
+    renderTab({ focus: { file: "src/config.ts", line: 12 } });
+    const marked = focusables();
+    expect(marked).toHaveLength(2);
+    expect(marked[0]).toHaveTextContent("src/config.ts");
+    expect(marked[1]).toHaveTextContent("redisUrl: x,");
+  });
+
+  it("AC-66: a file that is not in the PR (e.g. a blast file) shows the not-in-diff message", () => {
+    renderTab({ focus: { file: "src/only-in-blast.ts", line: 3 } });
+    expect(screen.getByText("File not in this PR's diff")).toBeInTheDocument();
+    expect(focusables()).toHaveLength(0);
+    expect(scrolled).toHaveLength(0);
+  });
+
+  it("AC-66: a PR file with no patch shows the not-in-diff message too", () => {
+    const noPatch = { path: "src/image.png", additions: 0, deletions: 0, patch: null } as PrFile;
+    renderTab({ files: [...FILES, noPatch], focus: { file: "src/image.png", line: 1 } });
+    expect(screen.getByText("File not in this PR's diff")).toBeInTheDocument();
+  });
+
+  it("AC-67: a line outside the shown diff scrolls to the file header and shows a notice", () => {
+    renderTab({ focus: { file: "src/config.ts", line: 999 } });
+    expect(screen.getByText("That line is not part of this diff.")).toBeInTheDocument();
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveTextContent("src/config.ts");
+    expect(focusables()).toHaveLength(1);
+  });
+
+  it("a file-only link (no line) opens and scrolls to the file header", () => {
+    renderTab({ focus: { file: "src/config.ts", line: null } });
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveTextContent("src/config.ts");
+    expect(screen.queryByText("That line is not part of this diff.")).toBeNull();
   });
 });

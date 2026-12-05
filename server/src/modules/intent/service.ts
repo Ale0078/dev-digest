@@ -26,11 +26,9 @@ import {
 } from './constants.js';
 import {
   capConfidence,
-  classifyLink,
-  extractIssueRefs,
-  extractRelativeDocs,
+  classifyBodyLinks,
   extractTicketKeys,
-  extractUrls,
+  issueRefText,
   isStale,
   scopeFilterEnabled,
   mergeMissingContext,
@@ -43,6 +41,7 @@ import type {
   IntentLogger,
   IntentPull,
   IntentRunLog,
+  LinkedIssue,
   ReviewIntent,
   StoredIntent,
 } from './types.js';
@@ -69,8 +68,6 @@ const gathered = (
     chars: status === 'fetched' ? (opts.text?.length ?? 0) : 0,
   },
 });
-
-const issueRefText = (r: IssueRef) => `${r.owner}/${r.name}#${r.number}`;
 
 /** Octokit errors carry a numeric `status`; the message is never surfaced (it can echo request data). */
 function issueFailureReason(err: unknown): string {
@@ -142,6 +139,35 @@ export class IntentService {
       log?.info(`intent: lookup failed — ${err instanceof Error ? err.message : 'unknown error'}`);
       return undefined;
     }
+  }
+
+  /**
+   * The issues linked to a PR (SPEC-02 brief): GitHub closing references first, then refs in the
+   * title and body, deduped, capped like intent detection. Failures are reported per issue, never thrown.
+   */
+  async linkedIssues(workspaceId: string, prId: string): Promise<LinkedIssue[]> {
+    const pull = await this.pull(workspaceId, prId);
+    const repo = { owner: pull.repo.owner, name: pull.repo.name };
+    const body = (pull.body ?? '').slice(0, MAX_BODY_CHARS);
+    const { issueRefs } = classifyBodyLinks(body, repo, pull.title);
+    const items = await this.gatherIssues(pull, repo, issueRefs);
+    return items.map((g) =>
+      g.source.status === 'fetched'
+        ? {
+            ref: g.source.ref,
+            title: g.source.title ?? null,
+            status: 'fetched' as const,
+            reason: null,
+            text: g.input.text ?? '',
+          }
+        : {
+            ref: g.source.ref,
+            title: null,
+            status: 'unavailable' as const,
+            reason: g.source.reason ?? 'fetch failed',
+            text: '',
+          },
+    );
   }
 
   async detect(workspaceId: string, prId: string, log?: IntentLogger): Promise<PrIntentRecord> {
@@ -218,22 +244,7 @@ export class IntentService {
     const text = `${pull.title}\n${body}`;
     const repo = { owner: pull.repo.owner, name: pull.repo.name };
 
-    // Classify every link in the body once.
-    const issueRefs: IssueRef[] = extractIssueRefs(text, repo);
-    const docPaths: string[] = [...extractRelativeDocs(body)];
-    const externals: string[] = [];
-    const ticketLinks: string[] = [];
-    for (const url of extractUrls(body)) {
-      const c = classifyLink(url, repo);
-      if (c.kind === 'issue') {
-        if (!issueRefs.some((r) => issueRefText(r).toLowerCase() === issueRefText(c.ref).toLowerCase())) {
-          issueRefs.push(c.ref);
-        }
-      } else if (c.kind === 'repo_doc') {
-        if (!docPaths.includes(c.path)) docPaths.push(c.path);
-      } else if (c.kind === 'ticket') ticketLinks.push(url);
-      else if (c.kind === 'external') externals.push(url);
-    }
+    const { issueRefs, docPaths, externals, ticketLinks } = classifyBodyLinks(body, repo, pull.title);
 
     const head: Gathered[] = [
       gathered('pr_title', `#${pull.number}`, 'fetched', { title: pull.title, text: pull.title }),

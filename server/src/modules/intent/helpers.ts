@@ -20,6 +20,8 @@ export interface IssueRef extends RepoName {
 const sameRepo = (a: RepoName, b: RepoName) =>
   a.owner.toLowerCase() === b.owner.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
 
+export const issueRefText = (r: IssueRef) => `${r.owner}/${r.name}#${r.number}`;
+
 const issueKey = (r: IssueRef) => `${r.owner}/${r.name}#${r.number}`.toLowerCase();
 
 /** Issue references in free text, in order of appearance, deduped: `#N`, `o/r#N`, `…/issues/N` URLs. */
@@ -182,4 +184,35 @@ export function isStale(storedHeadSha: string | null, pullHeadSha: string): bool
 /** The scope filter may drop findings only for a fresh intent the classifier is reasonably sure of. */
 export function scopeFilterEnabled(stale: boolean, confidence: IntentConfidence): boolean {
   return !stale && confidence !== 'low';
+}
+
+export interface BodyLinks {
+  issueRefs: IssueRef[];
+  docPaths: string[];
+  externals: string[];
+  ticketLinks: string[];
+}
+
+/**
+ * Classify every reference in a PR once: issue refs come from `title + body`, links from the body only.
+ * Pure move of the loop that used to live in `IntentService.gather` (order and dedupe unchanged).
+ */
+export function classifyBodyLinks(body: string, repo: RepoName, title = ''): BodyLinks {
+  const text = `${title}\n${body}`;
+  const issueRefs: IssueRef[] = extractIssueRefs(text, repo);
+  const docPaths: string[] = [...extractRelativeDocs(body)];
+  const externals: string[] = [];
+  const ticketLinks: string[] = [];
+  for (const url of extractUrls(body)) {
+    const c = classifyLink(url, repo);
+    if (c.kind === 'issue') {
+      if (!issueRefs.some((r) => issueRefText(r).toLowerCase() === issueRefText(c.ref).toLowerCase())) {
+        issueRefs.push(c.ref);
+      }
+    } else if (c.kind === 'repo_doc') {
+      if (!docPaths.includes(c.path)) docPaths.push(c.path);
+    } else if (c.kind === 'ticket') ticketLinks.push(url);
+    else if (c.kind === 'external') externals.push(url);
+  }
+  return { issueRefs, docPaths, externals, ticketLinks };
 }

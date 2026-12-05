@@ -34,6 +34,22 @@ export {
   type ClassifyIntentArgs,
   type ClassifyIntentResult,
 } from './intent.js';
+// PR brief: prompt, budget fit, one structured call, output grounding.
+export {
+  BRIEF_SYSTEM_PROMPT,
+  buildBriefMessages,
+  fitBriefInput,
+  generateBrief,
+  groundBrief,
+  parseRiskRef,
+  type BriefFileFact,
+  type BriefPromptInput,
+  type FitBriefInputOptions,
+  type FitBriefInputResult,
+  type GenerateBriefArgs,
+  type GenerateBriefResult,
+  type GroundBriefOptions,
+} from './brief.js';
 export { applyScopeFilter, isSeriousFinding, type ScopeFilterResult } from './scope-filter.js';
 
 // Citation grounding — the mandatory mechanical gate for diff findings.

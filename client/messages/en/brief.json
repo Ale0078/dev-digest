@@ -1,15 +1,60 @@
 {
+  "title": "PR Brief",
   "block": {
     "intent": "Intent",
     "blast": "Blast radius",
-    "risks": "Risks",
-    "history": "PR history"
+    "risks": "Risk areas",
+    "history": "PR history",
+    "focus": "Review focus — read these first",
+    "inputs": "Inputs used"
   },
   "noRisks": "No notable risks flagged.",
+  "noFocus": "No review focus items.",
   "noHistory": "No prior PRs overlap these files.",
   "overlap": "{count} overlap",
   "unavailable": "Brief not available yet.",
-  "unavailableHint": "Run a review or open the PR to compute it.",
+  "unavailableHint": "Generate it to summarise this PR's risks and where to start reading.",
+  "generate": "Generate brief",
+  "generating": "Generating brief…",
+  "loading": "Loading brief…",
+  "regenerate": "Regenerate brief",
+  "retry": "Retry",
+  "modelHint": "Model: {model}",
+  "loadFailed": "Couldn't load the PR brief.",
+  "generateFailed": "Brief generation failed.",
+  "stale": "Stale · generated at {sha}",
+  "missingNotice": "Brief built without: {inputs}.",
+  "blastUnavailable": "Blast radius unavailable: {reason}",
+  "blastUnavailableNoReason": "Blast radius unavailable.",
+  "blastNoCallers": "No callers affected.",
+  "severity": {
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "showDetails": "Show details: {title}",
+  "hideDetails": "Hide details: {title}",
+  "inputsToggle": "Inputs used ({count})",
+  "inputsEmpty": "No inputs recorded.",
+  "inputKind": {
+    "pr_title": "PR title",
+    "pr_description": "PR description",
+    "intent": "Intent",
+    "blast_radius": "Blast radius",
+    "blast_files": "Blast files",
+    "diff_stats": "Diff stats",
+    "linked_issue": "Linked issue",
+    "project_doc": "Project document"
+  },
+  "inputStatus": {
+    "used": "used",
+    "truncated": "truncated",
+    "stale": "stale",
+    "degraded": "degraded",
+    "missing": "missing"
+  },
+  "notInDiff": "File not in this PR's diff",
+  "lineNotInDiff": "That line is not part of this diff.",
   "why": {
     "title": "git-why",
     "blame": "blame",

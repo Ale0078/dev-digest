@@ -3,19 +3,21 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel } from "@devdigest/ui";
-import { IntentCard } from "../IntentCard";
+import { PrBrief } from "../PrBrief";
 import { s } from "./styles";
 
 interface OverviewTabProps {
   prId: string | null;
   prBody: string | null | undefined;
+  /** Open Files changed at a file (and line), from the brief's focus items and references. */
+  onOpenInDiff: (file: string, line: number | null) => void;
 }
 
-export function OverviewTab({ prId, prBody }: OverviewTabProps) {
+export function OverviewTab({ prId, prBody, onOpenInDiff }: OverviewTabProps) {
   const t = useTranslations("prReview");
   return (
     <>
-      <IntentCard prId={prId} />
+      <PrBrief prId={prId} onOpenInDiff={onOpenInDiff} />
       {prBody && (
         <section>
           <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>
