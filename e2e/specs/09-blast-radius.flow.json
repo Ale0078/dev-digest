@@ -1,6 +1,6 @@
 {
   "name": "PR Overview shows the seeded blast radius (callers, endpoints, cron) and the graph view",
-  "description": "From PR #482 (Overview is the default tab), confirm the Blast radius block renders from the seeded repo-intel index: symbol rateLimit expanded first, a caller as file:line, its HTTP endpoint, then expand bucketKey to reveal the cron chip, and switch to the Graph view to see its legend. Read-only seeded data (seedBlastDemo), no model call, no GitHub call (prior PRs degrade quietly without a token). Assumes a freshly-seeded DB where acme/payments-api (PR #482) is the first repo — run via the hermetic stack (see e2e/README.md).",
+  "description": "From PR #482 (Overview is the default tab), confirm the Blast radius block renders from the seeded repo-intel index: symbol rateLimit expanded first, a caller as file:line, its HTTP endpoint, switch to the Graph view to see its legend and back to Tree (before anything scrolls the toggle under the sticky PR header), then expand bucketKey to reveal the cron chip. Read-only seeded data (seedBlastDemo), no model call, no GitHub call (prior PRs degrade quietly without a token). Assumes a freshly-seeded DB where acme/payments-api (PR #482) is the first repo — run via the hermetic stack (see e2e/README.md).",
   "steps": [
     { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
     { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
@@ -10,9 +10,10 @@
     { "cmd": ["wait", "--text", "rateLimit"], "label": "changed symbol is listed" },
     { "cmd": ["wait", "--text", "src/api/public/items.ts:23"], "label": "caller is shown as file:line" },
     { "cmd": ["wait", "--text", "GET /api/public/items"], "label": "endpoint reached by the caller is shown" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Graph", "--exact"], "label": "switch to the Graph view" },
+    { "cmd": ["wait", "--text", "endpoints affected"], "label": "graph legend is visible" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Tree", "--exact"], "label": "back to the Tree view" },
     { "cmd": ["find", "role", "button", "click", "--name", "Expand bucketKey"], "label": "expand the second symbol" },
-    { "cmd": ["wait", "--text", "0 * * * *"], "label": "cron chip is shown" },
-    { "cmd": ["find", "text", "Graph", "click"], "label": "switch to the Graph view" },
-    { "cmd": ["wait", "--text", "endpoints affected"], "label": "graph legend is visible" }
+    { "cmd": ["wait", "--text", "0 * * * *"], "label": "cron chip is shown" }
   ]
 }
