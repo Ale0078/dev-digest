@@ -18,6 +18,9 @@ import {
   PrDetail,
   ContextDocPath,
   ContextAttachmentsInput,
+  BriefModelOutput,
+  PrBrief,
+  StoredPrBrief,
 } from '@devdigest/shared';
 
 /**
@@ -238,6 +241,47 @@ describe('platform DTOs', () => {
       expect(ContextAttachmentsInput.safeParse({ paths: many }).success).toBe(false);
       expect(ContextAttachmentsInput.safeParse({ paths: ['a.md', 'a.md'] }).success).toBe(false);
       expect(ContextAttachmentsInput.safeParse({ paths: ['a.md', 'b.md'] }).success).toBe(true);
+    });
+  });
+
+  describe('PR brief', () => {
+    const meta = {
+      head_sha: 'abc',
+      provider: 'openai',
+      model: 'gpt-4.1',
+      attempts: 1,
+      tokens_in: 10,
+      tokens_out: 5,
+      cost_usd: null,
+      generation_ms: 12,
+      generated_at: '2026-12-05T00:00:00.000Z',
+      inputs: [{ kind: 'pr_title', ref: 'title', status: 'used', reason: null, tokens: 4 }],
+    };
+    const base = {
+      summary: 's',
+      risks: { risks: [] },
+      review_focus: [{ file: 'a.ts', line: 3, reason: 'r' }],
+    };
+
+    it('parses a new-shape brief without intent/blast/history', () => {
+      expect(PrBrief.safeParse(base).success).toBe(true);
+      expect(StoredPrBrief.safeParse({ ...base, ...meta }).success).toBe(true);
+    });
+
+    it('rejects the old shape as a stored brief', () => {
+      const old = {
+        intent: { summary: 's', in_scope: [], out_of_scope: [], risk_areas: [] },
+        blast: { changed_symbols: [], downstream: [], summary: '' },
+        risks: { risks: [] },
+        history: { history: [] },
+        ...meta,
+      };
+      expect(StoredPrBrief.safeParse(old).success).toBe(false);
+    });
+
+    it('rejects model output without summary', () => {
+      expect(BriefModelOutput.safeParse({ risks: [], review_focus: [] }).success).toBe(false);
+      expect(BriefModelOutput.safeParse({ summary: 's', risks: [], review_focus: [] }).success).toBe(true);
     });
   });
 });

@@ -18,6 +18,16 @@ export const s = {
     padding: "10px 12px",
     cursor: "pointer",
   } satisfies CSSProperties,
+  fileCardFocused: {
+    border: "1px solid var(--accent)",
+    boxShadow: "0 0 0 1px var(--accent)",
+  } satisfies CSSProperties,
+  focusNotice: {
+    padding: "8px 14px",
+    fontSize: 12.5,
+    color: "var(--warn)",
+    background: "var(--warn-bg)",
+  } satisfies CSSProperties,
   fileIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
   filePath: {
     fontSize: 13,
@@ -110,9 +120,16 @@ export function chevronFor(open: boolean): CSSProperties {
 }
 
 /** Row background per line kind (add/del tinted, others transparent). */
-export function lineRowFor(kind: Line["kind"]): CSSProperties {
+export function lineRowFor(kind: Line["kind"], focused = false): CSSProperties {
   const background = kind === "add" ? "var(--code-add)" : kind === "del" ? "var(--code-del)" : "transparent";
-  return { display: "flex", alignItems: "stretch", fontSize: 13, lineHeight: "20px", background };
+  return {
+    display: "flex",
+    alignItems: "stretch",
+    fontSize: 13,
+    lineHeight: "20px",
+    background,
+    ...(focused ? { boxShadow: "inset 3px 0 0 var(--accent)", background: "var(--accent-bg)" } : {}),
+  };
 }
 
 /** Gutter sign colour per line kind. */

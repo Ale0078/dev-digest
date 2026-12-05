@@ -25,6 +25,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · Shared `formatTokens`/`formatCost` don't match the design mockups' format
+**What:** `formatTokens(8200, 1300)` prints `8k→1.3k` (input rounded to whole k, lowercase), and `formatCost(0.014)` prints `$0.0140` (4 decimals under $1). The SPEC-02 mockups and AC-70 expect `8.2K→1.3K` and `$0.014`. The SPEC-02 plan resolves it with brief-local formatters in `PrBrief/helpers.ts` and leaves the shared ones alone (the run drawer and trace depend on them). **Why it matters:** A spec Verify line copied from a mockup fails against the shared formatters. Check `src/lib/format.ts` before writing a number-format AC or test. **Where:** `client/src/lib/format.ts` (`formatTokens`, `formatCost`)
+
 ### 2026-12-05 · A new agent editor tab must also be added to `VALID_TABS` in the agents page
 **What:** The agent editor's tabs are listed twice: `TABS` in `AgentEditor/constants.ts` (what is rendered) and `VALID_TABS` in `src/app/agents/[id]/page.tsx` (what `?tab=` accepts). A tab missing from `VALID_TABS` renders in the tab bar, but clicking it calls `router.replace(?tab=…)` and the page falls back to `config`, with no error. The skill detail has one list only (`DETAIL_TAB_KEYS` in `SkillDetail/constants.ts`). **Why it matters:** `AgentEditor` tests pass `tab` as a prop, so they never catch it. **Where:** `client/src/app/agents/[id]/page.tsx`, `client/src/app/agents/[id]/_components/AgentEditor/constants.ts`
 
@@ -39,6 +42,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
+
+### 2026-12-05 · `vitest run` with a path under `[repoId]/[number]` finds no files; filter by name instead
+**What:** Passing `src/app/repos/\[repoId\]/pulls/...` (or the unescaped path) to `vitest run` prints `No test files found`, because vitest treats the filter as a regex and the Next dynamic-segment brackets are character classes. `pnpm exec vitest run PrBrief` (a substring of the file name) works. Tests that need `scrollIntoView` (jsdom has none) assign `Element.prototype.scrollIntoView` in `beforeAll`, recording `this` to assert which element was scrolled. **Why it matters:** Every test under the PR detail route hits the bracket problem. **Where:** `client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/DiffTab.test.tsx`
 
 ### 2026-11-27 · The `react-testing-library` skill assumes MSW and `userEvent`; this client has neither
 **What:** `client/package.json` has only `@testing-library/jest-dom` and `@testing-library/react`. The existing tests use `fireEvent` and `vi.mock` of `src/lib/hooks/*`. The skill's mocking and anti-pattern sections recommend MSW and `@testing-library/user-event`. **Why it matters:** Follow the repo idiom when writing tests. Adding those deps is a separate decision for the user, not something to slip into a test change (the `test-writer` agent forbids it). **Where:** `client/package.json`, `.claude/skills/react-testing-library/SKILL.md`

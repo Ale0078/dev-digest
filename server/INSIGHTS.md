@@ -18,6 +18,17 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · Brief integration tests must disable the seeded agents; `forBrief` reads every enabled agent of the workspace
+**What:** `ProjectContextService.forBrief` takes documents from all `agents.enabled = true` rows of the workspace, and `seed()` creates enabled agents. A test that asserts the document set or order (`test/brief.it.test.ts`) therefore runs `update agents set enabled=false` after seeding, and inserts its own agents with explicit `createdAt` (the order key; `id` breaks ties). Also `NODE_ENV=test` never registers the rate-limit plugin, so the POST `config.rateLimit` of `modules/brief/routes.ts` can only be checked by reading the route. **Why it matters:** Without the reset, seeded agents' attachments leak into every prompt assertion. **Where:** `server/test/brief.it.test.ts`, `server/src/modules/project-context/service.ts` (`forBrief`)
+
+### 2026-12-05 · Intent (M3) has no server tests; LLM key `ConfigError`s name the env var, not Settings; ripgrep blast is always `degraded`
+**What:** Found while planning SPEC-02 (checked in code):
+- `server/test/` has no intent test at all. `IntentService.gatherIssues` and the link loop in `gather` are pinned by code only.
+- `Container.buildLlm` throws `ConfigError('OPENAI_API_KEY is not configured')` / `OPENROUTER_API_KEY …`, which says nothing a UI user can act on.
+- `repoIntel.getBlastRadius` on the ripgrep fallback always returns `degraded: true, degradedReason: 'no_data'`, even when it found callers.
+
+**Why it matters:** Add regression tests before refactoring intent. A user-facing feature must catch and re-throw the key error with a message that names Settings. Don't treat `degraded` as "no data"; check the changed symbols. **Where:** `server/src/modules/intent/service.ts`, `server/src/platform/container.ts` (`buildLlm`), `server/src/modules/repo-intel/service.ts` (`getBlastRadius`), plan `specs/plans/spec-02-pr-brief.md`
+
 ### 2026-12-05 · A review is fully readable once its run is `done`; only `run_skills` and the trace lag
 **What:** In `ReviewRunExecutor.runOneAgent`, `insertReview` and `insertFindings` run before `completeAgentRun({status:'done'})`; only `run_skills` and `saveRunTrace` come after. `POST /pulls/:id/review` is fire-and-forget (`ReviewService.runReview` → `void this.executor.executeRuns`). So an HTTP client (the planned `mcp/` server) can poll `GET /pulls/:id/runs` until the status leaves `running` and then read `GET /pulls/:id/reviews` filtered by `run_id`, with no trace wait. **Why it matters:** The `waitForPrRuns` trace wait is only needed by code that reads `run_skills` or the trace. Don't add it to review/finding readers. If `runOneAgent` is reordered, this contract breaks. **Where:** `server/src/modules/reviews/run-executor.ts` (`runOneAgent`), `server/src/modules/reviews/service.ts` (`runReview`), `specs/plans/m4-devdigest-mcp.md` (P5)
 

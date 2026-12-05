@@ -3,14 +3,14 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi, type DiffFindingApi } from "@/components/diff-viewer";
+import { DiffViewer, type DiffCommentApi, type DiffFindingApi, type DiffFocus } from "@/components/diff-viewer";
 import { latestReviewPerAgent } from "@/components/findings-summary/helpers";
 import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
 import type { PrFile } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
-import { buildViewGroups } from "./helpers";
+import { buildViewGroups, resolveFocus, type DiffFocusParams } from "./helpers";
 
 interface DiffTabProps {
   prId: string | null;
@@ -20,10 +20,13 @@ interface DiffTabProps {
   canComment?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Deep-link target from `?file=&line=` (the PR Brief's focus items and risk references). */
+  focus?: DiffFocusParams | null;
 }
 
-export function DiffTab({ prId, filesCount, files, canComment, repoFullName, headSha }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, canComment, repoFullName, headSha, focus }: DiffTabProps) {
   const t = useTranslations("prReview");
+  const tb = useTranslations("brief");
   const { data: comments } = usePrComments(prId);
   const { data: reviews } = usePrReviews(prId);
   const smart = useSmartDiff(prId);
@@ -40,6 +43,14 @@ export function DiffTab({ prId, filesCount, files, canComment, repoFullName, hea
   const annotationCount = commentCount + findings.length;
   const show = showOverride ?? annotationCount > 0;
 
+  // Derived from the URL and the PR's files on every render; nothing is stored.
+  const focusStatus = focus ? resolveFocus(files, focus) : null;
+  const diffFocus: DiffFocus | undefined =
+    focus && focusStatus && focusStatus !== "file-missing"
+      ? { file: focus.file, line: focus.line, lineNotice: focusStatus === "line-missing" ? tb("lineNotInDiff") : undefined }
+      : undefined;
+  const focusFile = diffFocus?.file;
+
   const groups = React.useMemo(() => {
     if (order !== "smart" || !smart.data || smart.isError) return undefined;
     return buildViewGroups(
@@ -48,8 +59,9 @@ export function DiffTab({ prId, filesCount, files, canComment, repoFullName, hea
       new Set(findings.map((f) => f.file)),
       hasReview,
       (key) => t(`smartDiff.${key}`),
+      focusFile,
     );
-  }, [order, smart.data, smart.isError, files, findings, hasReview, t]);
+  }, [order, smart.data, smart.isError, files, findings, hasReview, t, focusFile]);
 
   const commenting: DiffCommentApi = {
     comments: comments ?? [],
@@ -110,7 +122,12 @@ export function DiffTab({ prId, filesCount, files, canComment, repoFullName, hea
       >
         {t("smartDiff.filesChanged", { count: filesCount })}
       </SectionLabel>
-      <DiffViewer files={files} commenting={commenting} findingApi={findingApi} groups={groups} />
+      {focusStatus === "file-missing" && (
+        <p role="status" style={{ margin: "0 0 12px", fontSize: 13, color: "var(--warn)" }}>
+          {tb("notInDiff")}
+        </p>
+      )}
+      <DiffViewer files={files} commenting={commenting} findingApi={findingApi} groups={groups} focus={diffFocus} />
     </section>
   );
 }

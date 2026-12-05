@@ -115,3 +115,13 @@ export interface IntentDeps {
   resolveModel: IntentModelResolver;
   tokenizer: { count(text: string): number };
 }
+
+/** One issue linked to a PR, as `IntentService.linkedIssues` returns it. */
+export interface LinkedIssue {
+  ref: string;
+  title: string | null;
+  status: 'fetched' | 'unavailable';
+  reason: string | null;
+  /** `title\n\nbody`, cut to `MAX_ISSUE_CHARS`; empty when unavailable. */
+  text: string;
+}

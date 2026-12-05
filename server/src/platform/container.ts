@@ -41,6 +41,8 @@ import { SmartDiffService } from '../modules/smart-diff/service.js';
 import { ProjectContextRepository } from '../modules/project-context/repository.js';
 import { ProjectContextService } from '../modules/project-context/service.js';
 import { scanCloneDocs } from '../adapters/clone-docs/index.js';
+import { BriefRepository } from '../modules/brief/repository.js';
+import { BriefService } from '../modules/brief/service.js';
 import { loadDiff } from '../modules/reviews/diff-loader.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 
@@ -97,6 +99,7 @@ export class Container {
   private _intentService?: IntentService;
   private _smartDiffService?: SmartDiffService;
   private _projectContextService?: ProjectContextService;
+  private _briefService?: BriefService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -208,6 +211,28 @@ export class Container {
       roots: this.config.contextSearchRoots,
     });
     return this._projectContextService;
+  }
+
+  /** PR brief (SPEC-02): one `risk_brief` call over facts gathered by code, grounded, stored per PR. */
+  get briefService(): BriefService {
+    this._briefService ??= new BriefService({
+      store: new BriefRepository(this.db),
+      intent: async (workspaceId, prId) => (await this.intentService.get(workspaceId, prId)).intent,
+      linkedIssues: (workspaceId, prId) => this.intentService.linkedIssues(workspaceId, prId),
+      blast: (repoId, files) => this.repoIntel.getBlastRadius(repoId, files),
+      projectDocs: (input) => this.projectContextService.forBrief(input),
+      resolveModel: async (workspaceId) => {
+        const choice = await resolveFeatureModel(this, workspaceId, 'risk_brief');
+        return {
+          provider: choice.provider,
+          model: choice.model,
+          llm: () => this.llm(choice.provider),
+        };
+      },
+      tokenizer: this.tokenizer,
+      now: Date.now,
+    });
+    return this._briefService;
   }
 
   /**

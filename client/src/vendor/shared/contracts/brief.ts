@@ -149,10 +149,79 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int(),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+/** LLM output schema of the brief call. Caps (8 of each) are applied in code, never as `.max()`. */
+export const BriefModelOutput = z.object({
+  summary: z.string(),
+  risks: z.array(Risk),
+  review_focus: z.array(ReviewFocusItem),
+});
+export type BriefModelOutput = z.infer<typeof BriefModelOutput>;
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string(),
+  intent: Intent.optional(),
+  blast: BlastRadius.optional(),
   risks: Risks,
-  history: PrHistory,
+  review_focus: z.array(ReviewFocusItem),
+  history: PrHistory.optional(),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+export const BriefInputKind = z.enum([
+  'pr_title',
+  'pr_description',
+  'intent',
+  'blast_radius',
+  'blast_files',
+  'diff_stats',
+  'linked_issue',
+  'project_doc',
+]);
+export type BriefInputKind = z.infer<typeof BriefInputKind>;
+
+export const BriefInputStatus = z.enum(['used', 'truncated', 'stale', 'degraded', 'missing']);
+export type BriefInputStatus = z.infer<typeof BriefInputStatus>;
+
+/** One input of the brief call (or one that could not be used), with its status. */
+export const BriefInput = z.object({
+  kind: BriefInputKind,
+  ref: z.string(),
+  status: BriefInputStatus,
+  reason: z.string().nullable(),
+  tokens: z.number().int(),
+});
+export type BriefInput = z.infer<typeof BriefInput>;
+
+/** What is stored in `pr_brief.json`. */
+export const StoredPrBrief = PrBrief.extend({
+  head_sha: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  attempts: z.number().int(),
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  cost_usd: z.number().nullable(),
+  generation_ms: z.number().int(),
+  generated_at: z.string(),
+  inputs: z.array(BriefInput),
+});
+export type StoredPrBrief = z.infer<typeof StoredPrBrief>;
+
+/** API record: the stored brief plus the PR id and the stale flag (head SHA moved on). */
+export const PrBriefRecord = StoredPrBrief.extend({
+  pr_id: z.string(),
+  stale: z.boolean(),
+});
+export type PrBriefRecord = z.infer<typeof PrBriefRecord>;
+
+export const PrBriefResponse = z.object({
+  brief: PrBriefRecord.nullable(),
+});
+export type PrBriefResponse = z.infer<typeof PrBriefResponse>;

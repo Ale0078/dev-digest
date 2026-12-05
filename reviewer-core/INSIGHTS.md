@@ -12,6 +12,9 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · "Exactly one LLM call" is ambiguous with `completeStructured`
+**What:** `completeStructured` in `reviewer-core/src/llm/openrouter.ts` re-asks the model up to `maxRetries` (default 2) when the output fails the schema and returns `attempts`; the OpenAI SDK transport adds its own 2 retries. SPEC-02 (PR Brief) defines "one call" as one `completeStructured` invocation, with `attempts` logged and stored. **Why it matters:** Any spec or test that counts model calls must say whether schema re-asks count; `MockLLMProvider.calls` counts invocations, not attempts. **Where:** `reviewer-core/src/llm/openrouter.ts`, `specs/SPEC-02-pr-brief.md` (D6)
+
 ### 2026-11-27 · `UnifiedDiff.files[].hunks` has no `@@ … @@ <heading>` text; read it from `diff.raw`
 **What:** `DiffHunk` carries only `oldStart/oldLines/newStart/newLines/newLineNumbers`. The function/class heading git puts after the second `@@` exists only in `diff.raw`. `summarizeDiffForIntent` (`src/intent.ts`) therefore walks `raw` (`diff --git … b/<path>` sets the file, lines starting with `@@` are kept) and never copies body lines. **Why it matters:** Anything that needs hunk headings, without leaking code bodies, must parse `raw` the same way. Don't look for the heading on `DiffHunk`. **Where:** `reviewer-core/src/intent.ts` (`summarizeDiffForIntent`), `server/src/vendor/shared/adapters.ts` (`DiffHunk`)
 

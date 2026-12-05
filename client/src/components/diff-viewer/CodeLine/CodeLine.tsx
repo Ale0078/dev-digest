@@ -20,6 +20,8 @@ export function CodeLine({
   commenting,
   findings = [],
   findingApi,
+  focused = false,
+  focusRef,
 }: {
   ln: Line;
   path: string;
@@ -28,6 +30,9 @@ export function CodeLine({
   /** Findings anchored to this line (start line on the new side). */
   findings?: FindingRecord[];
   findingApi?: DiffFindingApi;
+  /** Deep-link target line: highlighted and marked `data-focused`. */
+  focused?: boolean;
+  focusRef?: React.Ref<HTMLDivElement>;
 }) {
   const t = useTranslations("prReview");
   const [hover, setHover] = React.useState(false);
@@ -54,7 +59,11 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={sevColor ? { ...lineRowFor(ln.kind), boxShadow: `inset 3px 0 0 ${sevColor}` } : lineRowFor(ln.kind)}>
+      <div
+        ref={focusRef}
+        data-focused={focused ? "true" : undefined}
+        style={sevColor ? { ...lineRowFor(ln.kind, focused), boxShadow: `inset 3px 0 0 ${sevColor}` } : lineRowFor(ln.kind, focused)}
+      >
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
