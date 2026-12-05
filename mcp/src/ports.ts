@@ -2,6 +2,7 @@ import type {
   ActiveRun,
   Agent,
   ApiFailure,
+  BlastMap,
   Convention,
   PrMeta,
   Repo,
@@ -32,4 +33,6 @@ export interface DevDigestPort {
   /** Newest first. */
   listReviews(prId: string, o?: CallOptions): R<Review[]>;
   listConventions(repoId: string, o?: CallOptions): R<Convention[]>;
+  /** Precomputed blast radius of a PR (reads the repo index server side; no LLM). */
+  getBlast(prId: string, o?: CallOptions): R<BlastMap>;
 }

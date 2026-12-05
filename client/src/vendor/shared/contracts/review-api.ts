@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Finding, Verdict } from './findings.js';
-import { Intent, IntentConfidence, IntentSource, SmartDiff } from './brief.js';
+import { Intent, IntentConfidence, IntentSource, PrHistory, SmartDiff } from './brief.js';
 
 /**
  * A2 — Review-Core API surface contracts. These extend the core
@@ -81,3 +81,13 @@ export type PrIntentResponse = z.infer<typeof PrIntentResponse>;
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;
+
+/** Why `GET /pulls/:id/prior-prs` returned no history. */
+export const PriorPrsUnavailableReason = z.enum(['github_not_configured', 'github_error']);
+export type PriorPrsUnavailableReason = z.infer<typeof PriorPrsUnavailableReason>;
+
+/** Response of `GET /pulls/:id/prior-prs`. */
+export const PriorPrsResponse = PrHistory.extend({
+  unavailable_reason: PriorPrsUnavailableReason.nullable(),
+});
+export type PriorPrsResponse = z.infer<typeof PriorPrsResponse>;

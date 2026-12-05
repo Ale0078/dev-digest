@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type {
   ActiveRun,
   Agent,
+  BlastMap,
   Convention,
   Finding,
   PrMeta,
@@ -89,6 +90,36 @@ export const ConventionSchema: z.ZodType<Convention> = z.object({
   evidence_line_start: z.number().int().nullable(),
   evidence_line_end: z.number().int().nullable(),
   accepted: z.boolean(),
+});
+
+export const BlastRadiusSchema: z.ZodType<BlastMap> = z.object({
+  changed_symbols: z.array(z.object({ name: z.string(), file: z.string(), kind: z.string() })),
+  downstream: z.array(
+    z.object({
+      symbol: z.string(),
+      callers: z.array(
+        z.object({
+          name: z.string(),
+          file: z.string(),
+          line: z.number().int(),
+          endpoints: z.array(z.string()),
+          crons: z.array(z.string()),
+        }),
+      ),
+      endpoints_affected: z.array(z.string()),
+      crons_affected: z.array(z.string()),
+    }),
+  ),
+  summary: z.string(),
+  stats: z.object({
+    symbols: z.number().int(),
+    callers: z.number().int(),
+    endpoints: z.number().int(),
+    crons: z.number().int(),
+  }),
+  degraded: z.boolean(),
+  reason: z.enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']).nullable(),
+  indexed_sha: z.string().nullable(),
 });
 
 /** Error envelope `{error:{code,message}}` (server/src/app.ts setErrorHandler). */

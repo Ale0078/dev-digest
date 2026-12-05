@@ -9,6 +9,7 @@ import {
   TEST_QUALITY_REVIEWER_PROMPT,
   SEED_SKILLS,
 } from './seed-prompts.js';
+import { seedBlastDemo } from './seed-blast-demo.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -340,6 +341,9 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       },
     ]);
   }
+
+  // ---- repo-intel demo rows so PR #482 shows a Blast Radius (insert-only) ----
+  await seedBlastDemo(db, repoId);
 
   // ---- PR #483 (skills control-experiment fixture, real patches) ----
   const [fixturePr] = await db

@@ -10,8 +10,8 @@ Local stdio MCP server for Claude Code: a thin bridge to the DevDigest API (HTTP
 - `src/index.ts` — stdio entry; exits on stdin close and SIGINT/SIGTERM
 - `src/server.ts` — composition root (`createServer`), the only place `HttpDevDigestApi` meets `DevDigestPort`
 - `src/tools/` — MCP adapter (arguments, `structuredContent`, `isError`); `shared.ts` has the arg schemas and annotations
-- `src/application/` — use cases (`run-agent-on-pr.ts` owns poll/deadline/abort/progress)
-- `src/ports.ts`, `src/domain/` — port and pure logic (`messages.ts` has every pinned E1–E13 text)
+- `src/application/` — use cases (`run-agent-on-pr.ts` owns poll/deadline/abort/progress; `get-blast-radius.ts` reads `GET /pulls/:id/blast`)
+- `src/ports.ts`, `src/domain/` — port and pure logic (`messages.ts` has every pinned E1–E12 text)
 - `src/adapters/` — `http-api.ts` + local zod 4 response schemas
 - `src/config.ts` — the only reader of `DEVDIGEST_*` env besides `index.ts`
 

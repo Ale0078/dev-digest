@@ -94,4 +94,17 @@ describe('HttpDevDigestApi', () => {
     const r = await new HttpDevDigestApi(cfg, fn).listPulls('r1');
     expect(r).toEqual({ ok: true, value: [{ id: null, number: 7 }] });
   });
+
+  it('getBlast: valid body -> ok; a bad body -> bad_shape (E9) naming the field', async () => {
+    const { blastMap } = await import('./helpers/fake-port.js');
+    const ok = fakeFetch(() => ({ body: { ...blastMap(), limits: { max_callers_per_symbol: 20, bfs_depth: 2 }, extra: 1 } }));
+    const r = await new HttpDevDigestApi(cfg, ok.fn).getBlast('pr 1');
+    expect(r.ok).toBe(true);
+    expect(ok.calls[0]?.url).toBe('http://127.0.0.1:3001/pulls/pr%201/blast');
+    if (r.ok) expect(r.value).not.toHaveProperty('limits');
+
+    const bad = fakeFetch(() => ({ body: { ...blastMap(), degraded: 'yes' } }));
+    const b = await new HttpDevDigestApi(cfg, bad.fn).getBlast('p1');
+    expect(b).toMatchObject({ ok: false, error: { kind: 'bad_shape', route: '/pulls/p1/blast', issue: 'degraded' } });
+  });
 });

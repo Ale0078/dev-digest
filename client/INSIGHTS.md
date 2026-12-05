@@ -37,6 +37,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
 
+### 2026-12-05 · `@devdigest/ui` gaps: no `ChevronUp`, no `MonoLink` `title`, no `--bg` token
+**What:** `ChevronUp` is not an `IconName`, so use `Icon.ChevronDown` with `transform: rotate(180deg)`. `MonoLink` takes no `title` prop and `src/vendor/**` is off limits, so wrap the link in a `<span title>`. Background tokens are `--bg-primary` / `--bg-surface` / `--bg-hover` / `--bg-elevated`; `var(--bg)` does not exist and silently renders transparent. **Why it matters:** Plans written from a design screenshot name these, and typecheck catches only the icon. **Where:** `client/src/vendor/ui/icons.tsx`, `client/src/vendor/ui/styles.css`, `BlastRadiusCard/{PriorPrs,BlastTree}.tsx`
+
 ### 2026-11-27 · The `react-testing-library` skill assumes MSW and `userEvent`; this client has neither
 **What:** `client/package.json` has only `@testing-library/jest-dom` and `@testing-library/react`. The existing tests use `fireEvent` and `vi.mock` of `src/lib/hooks/*`. The skill's mocking and anti-pattern sections recommend MSW and `@testing-library/user-event`. **Why it matters:** Follow the repo idiom when writing tests. Adding those deps is a separate decision for the user, not something to slip into a test change (the `test-writer` agent forbids it). **Where:** `client/package.json`, `.claude/skills/react-testing-library/SKILL.md`
 

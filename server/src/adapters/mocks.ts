@@ -8,6 +8,7 @@ import type {
   StructuredResult,
   Embedder,
   GitHubClient,
+  PullTouchingFiles,
   RepoRef,
   PrMeta,
   PrDetail,
@@ -126,6 +127,10 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Returned by listPullsTouchingFiles (prior-PRs block). */
+  priorPulls?: PullTouchingFiles[];
+  /** When set, listPullsTouchingFiles rejects with it. */
+  priorPullsError?: Error;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -184,6 +189,15 @@ export class MockGitHubClient implements GitHubClient {
       linked_issue: null,
     };
     return { ...base, ...this.opts.detail };
+  }
+
+  async listPullsTouchingFiles(
+    _repo: RepoRef,
+    _files: string[],
+    _opts: { commitsPerFile: number },
+  ): Promise<PullTouchingFiles[]> {
+    if (this.opts.priorPullsError) throw this.opts.priorPullsError;
+    return this.opts.priorPulls ?? [];
   }
 
   async postReview(_repo: RepoRef, n: number, review: GitHubReviewPayload): Promise<{ id: string }> {

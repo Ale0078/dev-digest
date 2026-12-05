@@ -1,7 +1,7 @@
 import type { ApiFailure } from './types.js';
 
 /**
- * Forward-leading failure texts (E1-E13). Pinned by tests: every message says what
+ * Forward-leading failure texts (E1-E12). Pinned by tests: every message says what
  * happened and what to do next. Pure; no MCP or HTTP knowledge.
  */
 
@@ -49,11 +49,14 @@ export const E11 = (runId: string, repo: string, pr: number, agent: string) =>
 export const E12 = (repo: string, pr: number, agent: string | undefined, running: readonly string[]) =>
   `No completed review for ${repo}#${pr}${agent ? ` by agent '${agent}'` : ''}${running.length > 0 ? `; running now: ${running.join(', ')}` : ''}. Call run_agent_on_pr(repo='${repo}', pr=${pr}, agent=…) to create one.`;
 
-export const E13 =
-  'get_blast_radius is not implemented yet. Use get_findings(repo, pr) for review findings, or open the PR in the DevDigest UI.';
-
 export const truncationHint = (shown: number, total: number) =>
   `Showing ${shown} of ${total} findings. Narrow the query: get_findings(repo, pr, agent, min_severity='WARNING', limit=10).`;
+
+export const blastDegradedHint = (reason: string) =>
+  `Blast radius may be incomplete: the repo index is degraded (${reason}). Resync the repo in the DevDigest UI (PR Overview, Blast radius, Resync) or wait for indexing, then retry.`;
+
+export const blastTruncationHint = (shown: number, total: number) =>
+  `Showing ${shown} of ${total} changed symbols with callers (highest rank first). Open the PR in the DevDigest UI for the full map.`;
 
 export const noAgents = 'No agents configured. Create one in the DevDigest UI (Agents).';
 

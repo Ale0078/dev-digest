@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { blastRadiusHandler } from '../src/tools/get-blast-radius.js';
+import { makeGetBlastRadiusHandler } from '../src/tools/get-blast-radius.js';
 import { getConventionsTool, makeGetConventionsHandler } from '../src/tools/get-conventions.js';
 import { getFindingsTool, makeGetFindingsHandler } from '../src/tools/get-findings.js';
 import { makeListAgentsHandler } from '../src/tools/list-agents.js';
-import { FakePort, finding, makeDeps, review } from './helpers/fake-port.js';
+import { FakePort, blastMap, finding, makeDeps, review } from './helpers/fake-port.js';
 
 const ctx = { mcpReq: { signal: new AbortController().signal } };
 const text = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? '').join('\n');
@@ -76,13 +76,40 @@ describe('get_conventions', () => {
   });
 });
 
-describe('get_blast_radius (stub)', () => {
-  it('returns E13 as isError and the FakePort sees no calls', async () => {
+describe('get_blast_radius', () => {
+  const run = (p: FakePort, args = { repo: 'acme/payments-api', pr: 482 }) =>
+    makeGetBlastRadiusHandler(makeDeps(p))(args, ctx);
+
+  it('returns the API map unchanged as structuredContent plus a text mirror', async () => {
     const p = new FakePort();
-    const r = await blastRadiusHandler();
+    const r = await run(p);
+    expect(r.isError).toBeUndefined();
+    expect(r.structuredContent).toMatchObject({ repo: 'acme/payments-api', pr: 482, omitted: 0, stats: { callers: 3 } });
+    expect((r.structuredContent as { downstream: unknown }).downstream).toEqual(blastMap().downstream);
+    expect(text(r)).toContain('- rateLimit (2 callers): src/api/public/items.ts:23 publicRouter, src/server.ts:88 buildServer; endpoints: GET /api/public/items');
+    expect(p.calls).toContain('getBlast:pr-482');
+  });
+
+  it('unknown PR -> E3 isError, no blast call', async () => {
+    const p = new FakePort();
+    const r = await run(p, { repo: 'acme/payments-api', pr: 999 });
     expect(r.isError).toBe(true);
-    expect(text(r)).toBe('get_blast_radius is not implemented yet. Use get_findings(repo, pr) for review findings, or open the PR in the DevDigest UI.');
-    expect(p.calls.length).toBe(0);
+    expect(text(r)).toContain('PR #999 is not imported for acme/payments-api');
+    expect(p.calls.some((c) => c.startsWith('getBlast'))).toBe(false);
+  });
+
+  it('unknown repo -> E2 isError', async () => {
+    const r = await run(new FakePort(), { repo: 'nope/nope', pr: 1 });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain("repo 'nope/nope' is not added to DevDigest");
+  });
+
+  it('API failure -> forward-leading isError', async () => {
+    const p = new FakePort();
+    p.failures.getBlast = [{ kind: 'http', status: 404, code: 'not_found', message: 'Pull request not found' }];
+    const r = await run(p);
+    expect(r.isError).toBe(true);
+    expect(text(r)).toBe('DevDigest API error 404 not_found: Pull request not found.');
   });
 });
 

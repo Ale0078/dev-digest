@@ -80,6 +80,34 @@ export interface Convention {
   accepted: boolean;
 }
 
+export type BlastDegradedReason = 'flag_off' | 'index_failed' | 'index_partial' | 'repo_too_large' | 'no_data';
+
+export interface BlastCaller {
+  name: string;
+  file: string;
+  line: number;
+  endpoints: string[];
+  crons: string[];
+}
+
+export interface BlastDownstream {
+  symbol: string;
+  callers: BlastCaller[];
+  endpoints_affected: string[];
+  crons_affected: string[];
+}
+
+/** `GET /pulls/:id/blast`: the same map the DevDigest UI shows (fields mcp/ reads). */
+export interface BlastMap {
+  changed_symbols: { name: string; file: string; kind: string }[];
+  downstream: BlastDownstream[];
+  summary: string;
+  stats: { symbols: number; callers: number; endpoints: number; crons: number };
+  degraded: boolean;
+  reason: BlastDegradedReason | null;
+  indexed_sha: string | null;
+}
+
 /** Why an API call failed (mapped to a forward-leading message by `domain/messages.ts`). */
 export type ApiFailure =
   | { kind: 'unreachable'; url: string }

@@ -61,6 +61,10 @@ export const BlastCaller = z.object({
   name: z.string(),
   file: z.string(),
   line: z.number().int(),
+  /** HTTP endpoints declared in the caller's file (`file_facts.endpoints`). */
+  endpoints: z.array(z.string()),
+  /** Cron expressions / `job:<kind>` in the caller's file (`file_facts.crons`). */
+  crons: z.array(z.string()),
 });
 export type BlastCaller = z.infer<typeof BlastCaller>;
 
@@ -72,10 +76,39 @@ export const DownstreamImpact = z.object({
 });
 export type DownstreamImpact = z.infer<typeof DownstreamImpact>;
 
+export const BlastDegradedReason = z.enum([
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+]);
+export type BlastDegradedReason = z.infer<typeof BlastDegradedReason>;
+
+export const BlastStats = z.object({
+  symbols: z.number().int().min(0),
+  callers: z.number().int().min(0),
+  endpoints: z.number().int().min(0),
+  crons: z.number().int().min(0),
+});
+export type BlastStats = z.infer<typeof BlastStats>;
+
+export const BlastLimits = z.object({
+  max_callers_per_symbol: z.number().int().positive(),
+  bfs_depth: z.number().int().positive(),
+});
+export type BlastLimits = z.infer<typeof BlastLimits>;
+
 export const BlastRadius = z.object({
   changed_symbols: z.array(ChangedSymbol),
   downstream: z.array(DownstreamImpact),
   summary: z.string(),
+  stats: BlastStats,
+  degraded: z.boolean(),
+  reason: BlastDegradedReason.nullable(),
+  /** Index sha the caller line numbers belong to; null when no index. */
+  indexed_sha: z.string().nullable(),
+  limits: BlastLimits,
 });
 export type BlastRadius = z.infer<typeof BlastRadius>;
 

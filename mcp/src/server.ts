@@ -5,7 +5,7 @@ import type { Config } from './config.js';
 import { SERVER_INSTRUCTIONS } from './instructions.js';
 import { log as stderrLog, type Logger } from './log.js';
 import type { DevDigestPort } from './ports.js';
-import { blastRadiusHandler, getBlastRadiusTool } from './tools/get-blast-radius.js';
+import { getBlastRadiusTool, makeGetBlastRadiusHandler } from './tools/get-blast-radius.js';
 import { getConventionsTool, makeGetConventionsHandler } from './tools/get-conventions.js';
 import { getFindingsTool, makeGetFindingsHandler } from './tools/get-findings.js';
 import { listAgentsTool, makeListAgentsHandler } from './tools/list-agents.js';
@@ -52,6 +52,6 @@ export function createServer(deps: ServerDeps): McpServer {
   server.registerTool(runAgentOnPrTool.name, runAgentOnPrTool.config, makeRunAgentOnPrHandler(d));
   server.registerTool(getFindingsTool.name, getFindingsTool.config, makeGetFindingsHandler(d));
   server.registerTool(getConventionsTool.name, getConventionsTool.config, makeGetConventionsHandler(d));
-  server.registerTool(getBlastRadiusTool.name, getBlastRadiusTool.config, blastRadiusHandler);
+  server.registerTool(getBlastRadiusTool.name, getBlastRadiusTool.config, makeGetBlastRadiusHandler(d));
   return server;
 }
