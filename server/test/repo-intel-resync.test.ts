@@ -11,7 +11,7 @@
  * happy path here takes the cheap `sha_unchanged` branch — it exercises the
  * sync→delegate handoff without re-running the parse.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
 import { MockGitClient } from '../src/adapters/mocks.js';
 import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
@@ -112,5 +112,38 @@ describe('RepoIntelService.resyncRepo', () => {
 
     expect(result.status).toBe('degraded');
     expect(result.reason).toMatch(/^sync_failed:/);
+  });
+
+  it('runs a FULL reindex when the prior index is partial (incremental keeps partial sticky)', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service, touched } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      state: { ...stateAt('sha-1'), status: 'partial' },
+      git,
+    });
+    const full = vi
+      .spyOn(service, 'indexRepo')
+      .mockResolvedValue({ status: 'full', filesIndexed: 3, filesSkipped: 0, durationMs: 1 });
+
+    const result = await service.resyncRepo('r1');
+
+    expect(git.syncs).toHaveLength(1);
+    expect(full).toHaveBeenCalledWith('r1');
+    expect(result.status).toBe('full');
+    expect(touched.n).toBe(0); // the incremental sha_unchanged path did not run
+  });
+
+  it('stays incremental when the prior index is full', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      state: stateAt('sha-1'),
+      git,
+    });
+    const full = vi.spyOn(service, 'indexRepo');
+
+    await service.resyncRepo('r1');
+
+    expect(full).not.toHaveBeenCalled();
   });
 });

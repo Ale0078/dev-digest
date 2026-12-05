@@ -158,6 +158,10 @@ export class RepoIntelService implements RepoIntel {
         reason: `sync_failed:${err instanceof Error ? err.message : String(err)}`,
       };
     }
+    // An incremental pass keeps a non-full status sticky (it only proves the
+    // changed slice is clean), so a partial/degraded index needs a full rebuild.
+    const state = await this.repo.tryGetIndexState(repoId);
+    if (state && state.status !== 'full') return this.indexRepo(repoId);
     return runIncremental(this.container, this.repo, { repoId });
   }
 
