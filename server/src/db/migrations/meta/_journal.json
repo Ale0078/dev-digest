@@ -92,6 +92,13 @@
       "when": 1795808990485,
       "tag": "0012_blue_phantom_reporter",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796496375878,
+      "tag": "0013_cold_wallow",
+      "breakpoints": true
     }
   ]
 }

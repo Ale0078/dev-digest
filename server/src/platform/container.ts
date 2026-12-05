@@ -32,12 +32,15 @@ import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
 import { SafeLinkFetcher } from '../adapters/http/safe-fetch.js';
-import { readContainedFile } from './contained-read.js';
+import { readContainedFile, readContainedText } from './contained-read.js';
 import { IntentRepository } from '../modules/intent/repository.js';
 import { IntentService } from '../modules/intent/service.js';
 import type { LinkFetcher } from '../modules/intent/types.js';
 import { SmartDiffRepository } from '../modules/smart-diff/repository.js';
 import { SmartDiffService } from '../modules/smart-diff/service.js';
+import { ProjectContextRepository } from '../modules/project-context/repository.js';
+import { ProjectContextService } from '../modules/project-context/service.js';
+import { scanCloneDocs } from '../adapters/clone-docs/index.js';
 import { loadDiff } from '../modules/reviews/diff-loader.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 
@@ -93,6 +96,7 @@ export class Container {
   private _linkFetcher?: LinkFetcher;
   private _intentService?: IntentService;
   private _smartDiffService?: SmartDiffService;
+  private _projectContextService?: ProjectContextService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -191,6 +195,19 @@ export class Container {
   get smartDiffService(): SmartDiffService {
     this._smartDiffService ??= new SmartDiffService(new SmartDiffRepository(this.db));
     return this._smartDiffService;
+  }
+
+  /** Project Context (M5): clone documents, agent/skill attachments, per-run injection. */
+  get projectContextService(): ProjectContextService {
+    this._projectContextService ??= new ProjectContextService({
+      store: new ProjectContextRepository(this.db),
+      scan: scanCloneDocs,
+      readText: readContainedText,
+      skills: this.agentsRepo,
+      tokens: this.tokenizer,
+      roots: this.config.contextSearchRoots,
+    });
+    return this._projectContextService;
   }
 
   /**

@@ -48,7 +48,8 @@
       "skills": "Skills",
       "evals": "Evals",
       "stats": "Stats",
-      "ci": "CI"
+      "ci": "CI",
+      "context": "Context"
     }
   },
   "config": {
@@ -101,5 +102,24 @@
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."
+  },
+  "context": {
+    "title": "Project context",
+    "attachedCount": "{attached} of {total} attached",
+    "estimate": "≈ {tokens} tokens",
+    "perChunk": "Documents are sent once per chunk ({strategy} strategy).",
+    "untrustedNotice": "Attached documents are injected as an untrusted “## Project context” block into every run, and their text is sent to this agent’s LLM provider.",
+    "orderHint": "Order matters — earlier documents come first in the prompt. Drag the handle or use the arrows to reorder, check to attach.",
+    "inheritedTitle": "Inherited from skills",
+    "via": "via {skill}",
+    "overBudget": "Over the 24,000-token budget — these documents will be dropped at run time: {paths}",
+    "noRepo": "No repository is selected. Select one in the sidebar to browse documents. Saved attachments:",
+    "noAttached": "No documents attached.",
+    "save": "Save context",
+    "saving": "Saving…",
+    "savedToast": "Context saved",
+    "saveError": "Couldn’t save: {message}",
+    "loadError": "Couldn’t load the attached documents",
+    "retry": "Retry"
   }
 }

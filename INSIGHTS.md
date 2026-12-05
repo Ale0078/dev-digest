@@ -12,6 +12,23 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · Project Context (M5) is half-built too; docs are labelled by index and resolved per repo
+**What:** Found while writing `specs/SPEC-01-project-context.md` (by reading the code, not by running it). Several pieces exist but nothing connects them:
+- the `PromptParts.specs` → `## Project context` slot (`reviewer-core/src/prompt.ts`);
+- `RunTrace.specs_read` and `PromptAssembly.specs` in both contract copies;
+- the `TraceBody` "Specs read" row;
+- `SpecFile`;
+- the client hooks `useContextFiles`/`useReindexContext` (`client/src/lib/hooks/core.ts`), which call `GET /repos/:id/context`, a route that does not exist;
+- `client/messages/en/context.json`.
+
+`run-executor.ts` hard-codes `specs_read: []`. Each doc block is labelled `spec-${i}`, not by its path, so the model cannot cite a document. The label also goes into the `wrapUntrusted` attribute unescaped. That is safe only while labels are constants. **Why it matters:**
+- Reuse these pieces; don't recreate them.
+- Escape the label before putting paths into it.
+- Agents and skills are workspace-wide, but files live per clone, so attached paths must be resolved against the PR's repo at run time, and a missing path must be handled.
+- The clone is reset (`reset --hard`) on every resync, so nothing can be written into it.
+
+**Where:** `reviewer-core/src/prompt.ts` (`wrapUntrusted`, `assemblePrompt`), `server/src/modules/reviews/run-executor.ts`, `server/src/adapters/git/simple-git.ts`
+
 ### 2026-12-05 · `mcp/` is missing from `checks.mjs` and from the implementer's self-verify list
 **Supersedes:** 2026-12-05 · A new top-level package must be added to the pr-self-review routing table
 **What:** Besides `routing.md`, a new package also has to go into `PACKAGES` in `.claude/skills/pr-self-review/scripts/checks.mjs`. That map holds only `server`, `client`, `reviewer-core` and `e2e`, so a diff in `mcp/**` gets no typecheck and no `vitest related` in `/pr-self-review`. `.claude/agents/implementer.md` (Procedure 3 → Checks) also lists no `mcp` command, although `implementation-planner.md` does (`cd mcp && npm run typecheck && npm test`). **Why it matters:** An `mcp/` change can pass the pre-PR gate with a broken typecheck. When you add a package, update `routing.md`, `checks.mjs` `PACKAGES` and the implementer's check list together. **Where:** `.claude/skills/pr-self-review/scripts/checks.mjs` (`PACKAGES`), `.claude/agents/implementer.md`

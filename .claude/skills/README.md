@@ -22,6 +22,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Read per-module `INSIGHTS.md` at task start; append only substantive new lessons at task end |
 | [implement](implement/SKILL.md) | Shared | User-run `/implement <plan>`: implementer waves, one integration run, plan-verifier ∥ architecture-reviewer ∥ code-review, a ≤ 3-round review → fix loop (plan amendments, delta re-verification), run log |
 | [pr-self-review](pr-self-review/SKILL.md) | Shared | Pre-PR self review: typecheck + related tests, routes changed files to the matching skills + a correctness reviewer (parallel, cached), blocks `gh pr create`/`merge` on any unwaived critical (hook gate) |
+| [retro](retro/SKILL.md) | Shared | User-run `/retro [deep]`: retrospective of a multi-agent workflow in this session (tokens, agents, order, parallelism, per-agent hard/easy/duplicated/missed, proposals); chat + append-only `docs/retro/ledger.md`. Manual only |
 
 ## What Are Skills?
 

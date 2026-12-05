@@ -16,6 +16,8 @@ import {
   Settings,
   Repo,
   PrDetail,
+  ContextDocPath,
+  ContextAttachmentsInput,
 } from '@devdigest/shared';
 
 /**
@@ -216,5 +218,26 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+
+  describe('project context paths', () => {
+    it('accepts a relative .md path', () => {
+      expect(ContextDocPath.safeParse('specs/a.md').success).toBe(true);
+      expect(ContextDocPath.safeParse('.devdigest/specs/a.md').success).toBe(true);
+    });
+
+    it.each(['/etc/a.md', 'C:\\x\\a.md', '\\\\srv\\a.md', 'a/../b.md', 'a\\..\\b.md', 'a.txt', 'a'.repeat(499) + '.md'])(
+      'rejects %s',
+      (p) => {
+        expect(ContextDocPath.safeParse(p).success).toBe(false);
+      },
+    );
+
+    it('rejects more than 50 paths and duplicates', () => {
+      const many = Array.from({ length: 51 }, (_, i) => `d/${i}.md`);
+      expect(ContextAttachmentsInput.safeParse({ paths: many }).success).toBe(false);
+      expect(ContextAttachmentsInput.safeParse({ paths: ['a.md', 'a.md'] }).success).toBe(false);
+      expect(ContextAttachmentsInput.safeParse({ paths: ['a.md', 'b.md'] }).success).toBe(true);
+    });
   });
 });

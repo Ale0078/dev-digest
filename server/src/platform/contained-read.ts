@@ -35,3 +35,43 @@ export async function readContainedFile(
     return null;
   }
 }
+
+/** Why a document could not be read: absent from the clone, or present but unusable. */
+export type ContainedTextResult =
+  | { ok: true; text: string }
+  | { ok: false; reason: 'missing' | 'not_readable' };
+
+/**
+ * Like `readContainedFile`, but tells "missing" from "not readable" and only returns
+ * valid UTF-8 text. `not_readable` covers: a path that escapes the clone (symlink,
+ * absolute, NUL), a non-file, a file over `maxBytes`, invalid UTF-8, or a NUL byte.
+ * `missing` is only a path that does not exist. Never returns content on a refusal.
+ */
+export async function readContainedText(
+  cloneRoot: string,
+  rel: string,
+  opts: { maxBytes?: number } = {},
+): Promise<ContainedTextResult> {
+  const maxBytes = opts.maxBytes ?? MAX_CHECKOUT_FILE_BYTES;
+  if (!rel || isAbsolute(rel) || rel.includes('\0')) return { ok: false, reason: 'not_readable' };
+  let real: string;
+  try {
+    const realRoot = await realpath(cloneRoot);
+    try {
+      real = await realpath(resolve(realRoot, rel));
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      return { ok: false, reason: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'not_readable' };
+    }
+    if (real === realRoot || !real.startsWith(realRoot.endsWith(sep) ? realRoot : realRoot + sep)) {
+      return { ok: false, reason: 'not_readable' };
+    }
+    const info = await stat(real);
+    if (!info.isFile() || info.size > maxBytes) return { ok: false, reason: 'not_readable' };
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(real));
+    if (text.includes('\0')) return { ok: false, reason: 'not_readable' };
+    return { ok: true, text };
+  } catch {
+    return { ok: false, reason: 'not_readable' };
+  }
+}

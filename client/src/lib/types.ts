@@ -29,6 +29,11 @@ export type {
   PrStatus,
   SpecFile,
   IndexStatus,
+  ContextDocType,
+  ContextFileList,
+  ContextFileText,
+  AgentContext,
+  SkillContext,
 } from "@devdigest/shared";
 
 export type { Review, Finding, Severity, Verdict } from "@devdigest/shared";

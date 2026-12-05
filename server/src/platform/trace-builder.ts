@@ -35,6 +35,10 @@ export interface BuildTraceInput {
   rawOutput: string;
   memoryPulled: MemoryPulled[];
   specsRead: string[];
+  /** M5 — tokens per injected project-context document; null when none. */
+  specsTokens?: RunTrace['specs_tokens'];
+  /** M5 — attached documents not injected, with reason; null when none. */
+  specsSkipped?: RunTrace['specs_skipped'];
   log: RunLogLine[];
 }
 
@@ -56,11 +60,14 @@ export function buildRunTrace(input: BuildTraceInput): RunTrace {
       skills_tokens: input.promptAssembly.skills_tokens ?? null,
       intent: input.promptAssembly.intent ?? null,
       intent_tokens: input.promptAssembly.intent_tokens ?? null,
+      specs_tokens: input.promptAssembly.specs_tokens ?? null,
     },
     tool_calls: input.toolCalls,
     raw_output: input.rawOutput,
     memory_pulled: input.memoryPulled,
     specs_read: input.specsRead,
+    specs_tokens: input.specsTokens ?? null,
+    specs_skipped: input.specsSkipped ?? null,
     log: input.log,
   };
   // Validate so a malformed trace fails loudly at write-time, not read-time.
@@ -77,6 +84,7 @@ export function emptyPromptAssembly(system: string, user: string): PromptAssembl
     intent_tokens: null,
     memory: null,
     specs: null,
+    specs_tokens: null,
     user,
   };
 }

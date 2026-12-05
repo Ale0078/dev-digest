@@ -15,6 +15,7 @@ Pick the type with the [Diátaxis compass](https://diataxis.fr/compass/): does t
 | `docs/how-to/` | Developer task guides, e.g. "add a reviewer agent" | how-to | `kebab-case.md` |
 | `docs/adr/` | Cross-module architecture decisions, Nygard format | decision record | `NNNN-slug.md` |
 | `docs/agent-prompts/` | Canonical reviewer-agent system prompts, mirrored into the DB | reference | owned by its own README; not edited by `doc-writer` |
+| `docs/retro/` | `ledger.md`: append-only log of `/retro` runs (multi-agent workflow retrospectives). Written only by the `retro` skill; not edited by `doc-writer` | log | `ledger.md` |
 | `<module>/docs/` | Notes, ADRs (`adr/NNNN-slug.md`) and how-tos that concern one module only | per that module's `docs/README.md` | per that README |
 
 A folder is created when its first doc is written. Empty folders are not kept.

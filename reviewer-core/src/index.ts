@@ -18,6 +18,7 @@ export {
   renderSkillBlock,
   type SkillBlockInput,
   type PromptParts,
+  type ProjectContextDoc,
   type AssembledPrompt,
 } from './prompt.js';
 

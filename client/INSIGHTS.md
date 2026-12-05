@@ -25,6 +25,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · A new agent editor tab must also be added to `VALID_TABS` in the agents page
+**What:** The agent editor's tabs are listed twice: `TABS` in `AgentEditor/constants.ts` (what is rendered) and `VALID_TABS` in `src/app/agents/[id]/page.tsx` (what `?tab=` accepts). A tab missing from `VALID_TABS` renders in the tab bar, but clicking it calls `router.replace(?tab=…)` and the page falls back to `config`, with no error. The skill detail has one list only (`DETAIL_TAB_KEYS` in `SkillDetail/constants.ts`). **Why it matters:** `AgentEditor` tests pass `tab` as a prop, so they never catch it. **Where:** `client/src/app/agents/[id]/page.tsx`, `client/src/app/agents/[id]/_components/AgentEditor/constants.ts`
+
 ### 2026-11-28 · A new `useTranslations(ns)` in a shared component makes older tests log `MISSING_MESSAGE` but still pass
 **What:** Smart Diff made `diff-viewer` (`FileCard`, `CodeLine`, `GroupSection`) read `prReview.smartDiff.*` in addition to `shell`. `src/test/smoke.test.tsx` only provided `shell` messages, so it kept passing while logging `MISSING_MESSAGE` errors; it was fixed by adding `prReview` to its provider messages. Also, `diff-viewer` stays app-agnostic: finding cards are injected via the `DiffFindingApi.renderFinding` render prop from `DiffTab`, never by importing `FindingCard` from `src/app`. **Why it matters:** After adding a namespace to a shared component, grep its existing tests for `NextIntlClientProvider` messages and extend them — a green run is not proof here. **Where:** `client/src/components/diff-viewer/`, `client/src/test/smoke.test.tsx`
 
