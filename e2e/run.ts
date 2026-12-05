@@ -79,7 +79,9 @@ async function runFlow(file: string, flow: Flow): Promise<FlowResult> {
       steps.push({ label, ok: true });
       console.log(`   ✓ ${label}`);
     } catch (e) {
-      const msg = (e as Error).message.split("\n")[0];
+      // execFile's message is just "Command failed: <argv>"; agent-browser's reason is on stderr.
+      const stderr = String((e as { stderr?: unknown }).stderr ?? "").trim().split("\n").slice(0, 3).join(" | ");
+      const msg = (e as Error).message.split("\n")[0] + (stderr ? ` — ${stderr}` : "");
       steps.push({ label, ok: false, detail: msg });
       console.log(`   ✗ ${label} — ${msg}`);
       // Best-effort failure screenshot for the artifact upload.
