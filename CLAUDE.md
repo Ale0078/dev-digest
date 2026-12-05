@@ -14,6 +14,7 @@ tests: Vitest 2 · e2e: agent-browser (no LLM)
 | `server/` | Fastify API :3001, DB, repo-intel indexer, review orchestration | pnpm |
 | `client/` | Next.js studio :3000 | pnpm |
 | `reviewer-core/` | pure review engine: diff → prompt → LLM → grounding | npm |
+| `mcp/` | `devdigest_mcp`: local stdio MCP server for Claude Code (thin bridge to the API) | npm |
 | `e2e/` | deterministic browser flows on seeded data | npm |
 | `server/src/vendor/shared` | Zod contracts (`@devdigest/shared`) | — |
 | `docs/agent-prompts/` | canonical reviewer-agent system prompts | — |
@@ -23,6 +24,7 @@ tests: Vitest 2 · e2e: agent-browser (no LLM)
 - Full stack: `./scripts/dev.sh` (`--no-seed` · `--no-client` · `--db-only`) — **applies migrations, see below**
 - Postgres only: `docker compose up -d`
 - Hermetic e2e (isolated throwaway DB): `./scripts/e2e.sh`
+- MCP server: `cd mcp && npm ci && npm run build` (`.mcp.json` runs `mcp/dist/index.js`); tests `cd mcp && npm test`
 
 ## Gotchas (cross-module)
 - NO workspace. Install per package, with that package's manager (pnpm vs npm — see Map).
@@ -53,6 +55,6 @@ tests: Vitest 2 · e2e: agent-browser (no LLM)
 ## Read when
 - Need project architecture, structure, or the end-to-end review flow → read `README.md`.
 - Before changing anything in a module → read that module's `CLAUDE.md` first
-  (`server/`, `client/`, `reviewer-core/`, `e2e/`); it routes you to its README, tests, specs, and insights.
+  (`server/`, `client/`, `reviewer-core/`, `mcp/`, `e2e/`); it routes you to its README, tests, specs, and insights.
 - Change spans more than one module → read the `CLAUDE.md` of every module you touch.
 - Cross-module feature or lesson → `specs/` and `INSIGHTS.md` in the repo root.

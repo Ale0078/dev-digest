@@ -33,3 +33,5 @@ A folder is created when its first doc is written. Empty folders are not kept.
 
 ## Index
 - [agent-prompts/](agent-prompts/README.md): canonical reviewer-agent system prompts
+- [features/M4-devdigest-mcp.md](features/M4-devdigest-mcp.md): the local stdio MCP server for Claude Code
+- [adr/0001-devdigest-mcp-architecture.md](adr/0001-devdigest-mcp-architecture.md): thin bridge, isolated zod 4, polling run, onion layers

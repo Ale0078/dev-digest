@@ -61,6 +61,7 @@ Each package has its own README with deeper diagrams:
 [`client`](client/README.md) (UI route map) ·
 [`server`](server/README.md) (API map) ·
 [`reviewer-core`](reviewer-core/README.md) (review pipeline) ·
+[`mcp`](mcp/README.md) (Claude Code MCP server) ·
 [`e2e`](e2e/README.md).
 
 ## What works on day 1
@@ -82,11 +83,24 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M1 | Run cost badge · severity filter on findings |
 | M2 | Skills in the product · Conventions extractor |
 | M3 | Intent layer · Smart Diff |
-| M4 | `devdigest-mcp` server · Blast Radius (reads `repo-intel`) |
+| M4 | `devdigest-mcp` server (shipped: `mcp/`) · Blast Radius (reads `repo-intel`; `get_blast_radius` is a stub) |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
 | M8 | Plugin export/import · Agent performance dashboard · weekly digest |
+
+## Use DevDigest from Claude Code
+
+The `mcp/` package is a local MCP server (`devdigest_mcp`) with tools to list agents, run an agent on a PR,
+read findings and conventions. Details: [`mcp/README.md`](mcp/README.md).
+
+1. Build it once: `cd mcp && npm ci && npm run build` (rebuild after every edit).
+2. Start the API (`./scripts/dev.sh`) and, for `run_agent_on_pr`, set an LLM key in Settings.
+3. Run `claude` in the repo root and approve the project server from `.mcp.json`; `/mcp` should list
+   `devdigest_mcp` as connected with 5 tools (`mcp__devdigest_mcp__*`).
+   Without `.mcp.json`: `claude mcp add --scope local devdigest_mcp -e DEVDIGEST_API_URL=http://127.0.0.1:3001 -- node <abs>/mcp/dist/index.js`.
+4. Troubleshooting: "API is not reachable" means the API is down or `DEVDIGEST_API_URL` is wrong; "PR is not
+   imported" means open the repo in the UI (with a GitHub token) first.
 
 ## Prerequisites
 
@@ -143,6 +157,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | server unit (hermetic) | `server-unit.yml` | no |
 | server integration (real Postgres) | `server-integration.yml` | yes |
 | reviewer-core (engine) | `reviewer-core.yml` | no |
+| mcp (`devdigest_mcp`, stdio server) | `mcp.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
