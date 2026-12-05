@@ -114,11 +114,31 @@ describe("BlastRadiusCard", () => {
     expect(screen.getByText("1 caller")).toBeTruthy();
   });
 
-  it("renders cron chips apart from endpoint chips", () => {
+  it("renders endpoint and cron chips once per symbol, apart from each other and not per caller", () => {
     renderCard();
     fireEvent.click(screen.getByRole("button", { name: /bucketKey/ }));
-    expect(screen.getByText("GET /api/public/items")).toBeTruthy();
-    expect(screen.getByText("0 * * * *")).toBeTruthy();
+    // rateLimit has two callers but its endpoint appears once (symbol level, not per caller).
+    expect(screen.getAllByText("GET /api/public/items")).toHaveLength(1);
+    // Cron chip carries the human label.
+    const cron = screen.getByText("0 * * * * (hourly)");
+    const endpoint = screen.getByText("GET /api/public/items");
+    expect(cron.parentElement).not.toBe(endpoint.parentElement);
+    // The chips sit under the caller list.
+    const list = screen.getAllByRole("list")[0]!;
+    expect(list.compareDocumentPosition(endpoint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the caller function name as the link title, not as visible text", () => {
+    renderCard();
+    expect(screen.queryByText("publicRouter")).toBeNull();
+    expect(screen.getByRole("link", { name: `${ITEMS}:23` }).closest("[title]")?.getAttribute("title")).toBe(
+      "publicRouter",
+    );
+  });
+
+  it("renders the changed symbol as name()", () => {
+    renderCard();
+    expect(screen.getByText("rateLimit()")).toBeTruthy();
   });
 
   it("shows clear text when there are no downstream callers", () => {

@@ -98,3 +98,31 @@ export function shortDate(iso: string): string {
   const t = Date.parse(iso);
   return Number.isNaN(t) ? iso : new Date(t).toISOString().slice(0, 10);
 }
+
+export type CronLabelKey = "hourly" | "everyMinutes" | "daily" | "weekly";
+export interface CronLabel {
+  key: CronLabelKey;
+  values: { n?: number };
+}
+
+const HOUR = "(?:\\d|1\\d|2[0-3])";
+const CRON_HOURLY = /^0 \* \* \* \*$/;
+const CRON_EVERY_MIN = /^\*\/(\d+) \* \* \* \*$/;
+const CRON_DAILY = new RegExp(`^0 ${HOUR} \\* \\* \\*$`);
+const CRON_WEEKLY = new RegExp(`^0 ${HOUR} \\* \\* [0-6]$`);
+
+/** Human label (i18n key under `cron.*` + values) for the common cron expressions; null otherwise. */
+export function cronLabel(expr: string): CronLabel | null {
+  const e = expr.trim();
+  if (CRON_HOURLY.test(e)) return { key: "hourly", values: {} };
+  const every = CRON_EVERY_MIN.exec(e);
+  if (every && Number(every[1]) >= 1) return { key: "everyMinutes", values: { n: Number(every[1]) } };
+  if (CRON_DAILY.test(e)) return { key: "daily", values: {} };
+  if (CRON_WEEKLY.test(e)) return { key: "weekly", values: {} };
+  return null;
+}
+
+/** `<kind>` of an indexer `job:<kind>` marker, null for a real cron expression. */
+export function jobKind(value: string): string | null {
+  return value.startsWith("job:") ? value.slice(4) : null;
+}

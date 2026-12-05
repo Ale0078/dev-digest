@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { BlastRadius } from "@devdigest/shared";
 import { GRAPH_GEOMETRY } from "./constants";
-import { isCapped, layoutBlastGraph, reasonKey, shortDate, showResync } from "./helpers";
+import { cronLabel, isCapped, jobKind, layoutBlastGraph, reasonKey, shortDate, showResync } from "./helpers";
 
 const caller = (name: string, file: string, endpoints: string[] = [], crons: string[] = []) => ({
   name,
@@ -60,5 +60,25 @@ describe("rules", () => {
     expect(isCapped(4, 5)).toBe(false);
     expect(shortDate("2026-03-01T10:00:00Z")).toBe("2026-03-01");
     expect(shortDate("nope")).toBe("nope");
+  });
+});
+
+describe("cronLabel / jobKind", () => {
+  it("labels the common expressions", () => {
+    expect(cronLabel("0 * * * *")).toEqual({ key: "hourly", values: {} });
+    expect(cronLabel("*/15 * * * *")).toEqual({ key: "everyMinutes", values: { n: 15 } });
+    expect(cronLabel("0 3 * * *")).toEqual({ key: "daily", values: {} });
+    expect(cronLabel("0 3 * * 1")).toEqual({ key: "weekly", values: {} });
+  });
+  it("returns null for anything else", () => {
+    expect(cronLabel("5 4 * * *")).toBeNull();
+    expect(cronLabel("*/0 * * * *")).toBeNull();
+    expect(cronLabel("0 24 * * *")).toBeNull();
+    expect(cronLabel("0 3 * * 7")).toBeNull();
+    expect(cronLabel("job:queue")).toBeNull();
+  });
+  it("jobKind extracts the kind of a job marker", () => {
+    expect(jobKind("job:queue")).toBe("queue");
+    expect(jobKind("0 * * * *")).toBeNull();
   });
 });

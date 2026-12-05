@@ -27,6 +27,13 @@
       "no_data": "repo is not indexed yet"
     }
   },
+  "cron": {
+    "hourly": "hourly",
+    "everyMinutes": "every {n} min",
+    "daily": "daily",
+    "weekly": "weekly",
+    "withLabel": "{expr} ({label})"
+  },
   "resync": "Resync",
   "resyncing": "Resyncing…",
   "resyncFailed": "Resync failed.",

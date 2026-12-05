@@ -36,18 +36,16 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: Props) 
     body = <Skeleton height={120} />;
   } else if (isError || !data) {
     body = (
-      <div style={s.card}>
-        <div style={s.center}>
-          <p style={s.error}>{t("error")}</p>
-          <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => refetch()}>
-            {t("retry")}
-          </Button>
-        </div>
+      <div style={s.center}>
+        <p style={s.error}>{t("error")}</p>
+        <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => refetch()}>
+          {t("retry")}
+        </Button>
       </div>
     );
   } else {
     body = (
-      <div style={s.card}>
+      <>
         <div style={s.header}>
           <BlastStats stats={data.stats} />
           <span style={s.spacer} />
@@ -85,14 +83,14 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: Props) 
           <BlastGraph blast={data} />
         )}
         <PriorPrs prId={prId} repoFullName={repoFullName} />
-      </div>
+      </>
     );
   }
 
   return (
     <section>
-      <SectionLabel icon="Zap">{t("title")}</SectionLabel>
-      {body}
+      <SectionLabel icon="Workflow">{t("title")}</SectionLabel>
+      <div style={s.card}>{body}</div>
     </section>
   );
 }
