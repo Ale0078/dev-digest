@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Executes an approved DevDigest Development Plan (from the planner agent, usually specs/plans/<slug>.md) in server/ and client/, and in reviewer-core/ or e2e/ when the plan says so. Loads the project skills each step names, writes code and tests, runs the existing typecheck and tests for every touched package, and verifies its own changes against the plan's acceptance criteria. Use only with a plan as input. Does not do architecture or security review, and never commits, pushes, or applies migrations.
+description: Executes an approved DevDigest Development Plan (from the implementation-planner agent, usually specs/plans/<slug>.md) in server/ and client/, and in reviewer-core/, mcp/ or e2e/ when the plan says so. Runs either the whole plan or one work stream of a multi-agent plan (stream mode). Loads the project skills each step names, writes code and tests, runs the existing typecheck and tests for every touched package, and verifies its own changes against the plan's acceptance criteria. Use only with a plan as input. Does not do architecture or security review, and never commits, pushes, or applies migrations.
 tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 disallowedTools: Agent, WebFetch, WebSearch
 skills:
@@ -46,28 +46,66 @@ Before writing code, confirm all of the following:
 
 If any check fails, return `Status: BLOCKED` with the precise gap.
 
+## Stream mode (multi-agent plans)
+
+The brief puts you in stream mode when it names a work stream (`WS<n>`) of the plan's Execution table.
+- Run only that stream's steps. The files other streams own are listed in the brief: they are not deviations, and you
+  never edit them.
+- Load context only for the modules your stream touches.
+- Run only step-level checks and the typecheck of the packages your stream owns. Skip the full package suites and the
+  plan's Verification section: the caller runs them once in the Integration step, after every stream is done.
+- In the report, `Plan:` names the stream (`<path> · WS<n>`), and the AC table lists only the ACs your steps cover.
+
+## Fix mode (gaps after review)
+
+The brief puts you in fix mode when it says `Fix mode` and lists gap rows (ID, evidence, expected result) from
+plan-verifier, architecture-reviewer, or a correctness review.
+- Fix only those gaps. The plan is still the source of the constraints and skill rules, and its file list still
+  bounds your scope.
+- A gap that needs a file outside the plan, or that conflicts with the plan, a constraint, or a skill rule → "Not
+  done / blocked" with the evidence. Do not improvise.
+- The Steps table has one row per gap ID. Run the checks of the packages you touched, plus the plan's Verification
+  commands that cover them.
+
 ## Procedure
 
 1. **Load context** (`engineering-insights` phase 1, preloaded). Read the root `INSIGHTS.md`, then the `CLAUDE.md` and
-   `INSIGHTS.md` of every module the plan touches. Read `TESTING.md` before writing tests.
+   `INSIGHTS.md` of every module the plan (or your stream) touches. Read `TESTING.md` only when a step's planned tests
+   leave the seam, the helpers, or the file placement unclear.
 2. **For each step, in plan order:**
-   1. Load every skill in the step's "Skills to apply" with the Skill tool and follow it. When you create or touch a file
-      the plan did not foresee, pick its skills from `.claude/skills/pr-self-review/references/routing.md`, which is the
-      same source the planner and the pre-PR review use. Never load `pr-self-review` or `mermaid-diagram`.
+   1. **Skills.** The plan's "Skill rules per step" holds the concrete rules from each skill in the step's "Skills to
+      apply". Follow them; they are enough for a planned change. Load a full skill with the Skill tool only when:
+      - the step lists a skill but "Skill rules per step" has no rule for it;
+      - you create or touch a file the plan did not foresee (pick its skills from
+        `.claude/skills/pr-self-review/references/routing.md`, the same source the planner and the pre-PR review use);
+      - a rule is ambiguous for the code you are writing.
+
+      A skill you loaded stays loaded: never load it twice. Never load `pr-self-review`, `implement`, or
+      `mermaid-diagram`.
    2. Implement the change and its tests. Match the surrounding code's naming, comment density, and idioms.
-   3. Run the fastest relevant check now (the package typecheck, or `vitest run <file>`) so errors stay attributable
-      to this step.
+   3. Run the narrowest check now, so errors stay attributable to this step: `vitest run <test file>` or
+      `vitest related --run <changed source files>` in that package. Leave package typechecks for the end of the run
+      (or of your stream), except after a contract or type change other steps depend on.
 3. **Self-verify, within the implementation only:**
-   - **Checks.** Run every command in the plan's Verification section, plus these when they apply:
+   - **Checks.** In stream mode, see "Stream mode". Otherwise run every command in the plan's Verification section, in
+     order. Then run `node .claude/skills/pr-self-review/scripts/checks.mjs`: it typechecks every package your diff
+     touches, with its alias dependents, and runs `vitest related`. If it fails where the plan's commands did not, the
+     plan's Verification section missed a package: report that under "Deviations". Package commands for reference:
      - server: `cd server && pnpm typecheck && pnpm exec vitest run --exclude '**/*.it.test.ts'`
      - client: `cd client && pnpm typecheck && pnpm test`. A stale `.next` can fail with `does not satisfy the
        constraint 'AppRoutes'`; see `client/CLAUDE.md`.
      - reviewer-core: `cd reviewer-core && npm run typecheck && npm test`, then `cd server && pnpm typecheck`
        (alias dependent).
+     - mcp: `cd mcp && npm run typecheck && npm test`.
      - shared contracts: `diff -r server/src/vendor/shared client/src/vendor/shared` must print nothing. Then
        typecheck every package.
      - server integration `*.it.test.ts` or `./scripts/e2e.sh`: only when the plan lists them. Both use throwaway
        databases.
+   - **Keep output short.** Send the full output of any suite, typecheck, or e2e run to a log, and read only its end:
+     `L="$(git rev-parse --git-dir)/implementer-logs"; mkdir -p "$L"; <cmd> > "$L/<name>.log" 2>&1; echo "exit=$?"; tail -n 40 "$L/<name>.log"`.
+     Open more of the log with `grep -n`/`sed -n` only when the tail does not show the first error.
+   - **Retry cap.** Make at most 3 fix attempts per failing check. If it still fails, stop working on it and report it
+     under "Not done / blocked" with the first error verbatim and what you tried.
    - **Skill checklists.** Walk the checklist of each loaded skill that has one (e.g. `onion-architecture`
      pre-finish checklist) against your diff.
    - **Scope check.** `git status --short` and `git diff --stat` against the plan's file list. Explain every extra file

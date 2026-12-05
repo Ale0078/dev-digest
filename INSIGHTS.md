@@ -12,6 +12,13 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · `mcp/` is missing from `checks.mjs` and from the implementer's self-verify list
+**Supersedes:** 2026-12-05 · A new top-level package must be added to the pr-self-review routing table
+**What:** Besides `routing.md`, a new package also has to go into `PACKAGES` in `.claude/skills/pr-self-review/scripts/checks.mjs`. That map holds only `server`, `client`, `reviewer-core` and `e2e`, so a diff in `mcp/**` gets no typecheck and no `vitest related` in `/pr-self-review`. `.claude/agents/implementer.md` (Procedure 3 → Checks) also lists no `mcp` command, although `implementation-planner.md` does (`cd mcp && npm run typecheck && npm test`). **Why it matters:** An `mcp/` change can pass the pre-PR gate with a broken typecheck. When you add a package, update `routing.md`, `checks.mjs` `PACKAGES` and the implementer's check list together. **Where:** `.claude/skills/pr-self-review/scripts/checks.mjs` (`PACKAGES`), `.claude/agents/implementer.md`
+
+### 2026-12-05 · `server/clones/` holds a full copy of this repo, so repo-wide globs return duplicates
+**What:** The indexer clones the repos you add into `server/clones/<owner>/<repo>` (git-ignored by `.gitignore` `clones/`), and this repo itself has been added there (`server/clones/Ale0078/dev-digest`). As a result, `find`/Glob over `**/specs`, `**/INSIGHTS.md`, `.claude/**` or `**/SPEC-*.md` also return stale copies. **Why it matters:** Any "next free ID" or "all specs" scan, such as the `spec-creator` SPEC-NN numbering, must exclude `server/clones/**` (and `node_modules`), or it picks numbers and rules from an old snapshot. **Where:** `server/clones/`, `.claude/agents/spec-creator.md` (Hard rules → Scope of repo search)
+
 ### 2026-12-05 · A new top-level package must be added to the pr-self-review routing table
 **What:** `.claude/skills/pr-self-review/references/routing.md` lists modules and path globs explicitly: `security`/`typescript-expert` globs and the "Module rules in every brief" list. A new package (`mcp/` in M4) matches only the built-in `correctness` lens and generic content triggers until it is added, so reviewer briefs miss its `CLAUDE.md` rules. M4 added `mcp/src/**` + `.mcp.json` to `security`, `mcp/src/**` to `typescript-expert`, and `mcp/CLAUDE.md` to the brief rules. The `implementer` cannot do this (it is barred from `.claude/**`), so the main session must. **Why it matters:** Put a "routing.md update (main session)" step into any plan that creates a package. **Where:** `.claude/skills/pr-self-review/references/routing.md`
 
@@ -43,6 +50,9 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
 
+### 2026-12-05 · Passing test runs are cheap; an implementer's tokens go to the context it reads and to failure output
+**What:** Measured on 2026-12-05: `cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'` prints 34 lines / 1.5 KB (239 tests, 2.5 s), and `cd client && pnpm test` prints 98 lines / 5.9 KB (131 tests, 7.5 s). `--reporter=dot` barely changes this. Meanwhile, the implementer's mandatory reading for a full-stack step is about 55 KB: root + server + client `INSIGHTS.md` (16 + 11 + 12 KB), `TESTING.md`, and the `CLAUDE.md` files. On top of that come the full `SKILL.md` files that routing assigns, about 100 KB for a full-stack feature (e.g. `react-testing-library` 19 KB, `frontend-ui-architecture` 16 KB, `typescript-expert` 15 KB, `security` 14 KB). **Why it matters:** To cut implementer cost, trim what it loads (the plan already copies the per-step skill rules) and keep failure output short. Reporter flags on green runs save almost nothing. **Where:** `.claude/agents/implementer.md` (Procedure 1, 2.1, 3), `.claude/skills/pr-self-review/scripts/checks.mjs` (writes a full log and returns a 40-line `tail`)
+
 ### 2026-11-27 · Agents added to `.claude/agents/` mid-session are not callable until the session restarts
 **What:** In this session neither `researcher` (staged earlier) nor the new `planner` showed up as Agent tool types: `Agent type 'planner' not found`. The workaround was `general-purpose` with a brief saying "act as the agent in `.claude/agents/<name>.md`". **Why it matters:** Live smoke tests of a new agent need a fresh session. Don't take a missing agent type as a broken frontmatter until you have restarted. **Where:** `.claude/agents/`
 
@@ -60,6 +70,18 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 
 ## Open Questions
 <!-- Unresolved or unverified — not yet safe to act on. -->
+
+### 2026-12-05 · Subagents CAN spawn subagents by default; `Agent(type)` is ignored in subagent definitions
+**Supersedes:** 2026-11-27 · Subagent permission semantics from the docs, not yet verified here
+**What:** According to code.claude.com/docs/en/sub-agents (read by `researcher` on 2026-12-05, docs only, not tested by running anything):
+- a subagent can spawn subagents up to three levels below the main conversation; `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` turns that off;
+- the only way to block it is to leave `Agent` out of `tools`. The `Agent(type)` allowlist works only for `claude --agent` main-thread agents and is ignored in subagent files;
+- frontmatter `hooks:` is supported (`PreToolUse`, `PostToolUse`, `Stop`), but it runs only after the workspace trust dialog has been accepted;
+- `skills:` only preloads; the `Skill` tool can still load others;
+- `memory:` adds Read/Write/Edit;
+- the parent's mode overrides `permissionMode` for `bypassPermissions`, `acceptEdits` and auto mode. `plan` mode is NOT in the docs' list, contrary to the older entry.
+
+**Why it matters:** `spec-creator` has `Agent` so that it can start `researcher` runs. Only its prompt keeps it to `researcher`, so it could in principle start `implementer`. If that matters, add a `PreToolUse` hook on `Agent` to its frontmatter. The older entry's **Where** points to `planner.md`, which is now `implementation-planner.md`. **Where:** `.claude/agents/spec-creator.md`, `.claude/agents/README.md` (the nesting note under Catalog)
 
 ### 2026-12-04 · MCP TS SDK v2 needs zod ^4.2, and the repo is on zod 3.25
 **What:** Per the `researcher` report (GitHub API, not installed here): `@modelcontextprotocol/server` 2.x (v2 on `main`) depends on `zod ^4.2.0`, and its docs import `zod/v4`. `server/package.json` pins `zod ^3.25.76`, and the `@devdigest/shared` contracts are written in zod 3. It is unverified whether SDK v2 `registerTool` accepts schemas built from zod 3.25's `zod/v4` subpath, and what zod range SDK 1.x (`@modelcontextprotocol/sdk`) uses. **Why it matters:** For M4 `devdigest-mcp`, choose the SDK line and the zod strategy before planning. Don't pass `@devdigest/shared` schemas as tool `inputSchema` without checking this first. **Where:** `server/package.json`, `server/src/vendor/shared`, README roadmap M4

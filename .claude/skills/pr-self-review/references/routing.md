@@ -38,6 +38,10 @@ plus the repo-rule checks. If `reviewer-core/**` changed, the reviewer brief mus
 Each reviewer brief includes the `CLAUDE.md` of the module its files belong to (`client/`, `server/`, `reviewer-core/`,
 `mcp/`, `e2e/`). Those files hold module-specific hard rules, and the skills alone do not know them.
 
+## Not routed
+`engineering-insights`, `mermaid-diagram`, `pr-self-review`, `implement` (orchestration only), and `spec-authoring` (it governs `specs/**`, which the
+global exclusions skip; specs are checked by its `scripts/lint-spec.mjs`).
+
 ## Unknown skills (discovery rule)
 A skill folder that has a `SKILL.md` but no row here:
 1. Read its row in `.claude/skills/README.md`. Scope `Frontend` → `client/**`; `Backend` → `server/**`;

@@ -12,6 +12,7 @@ const PACKAGES = {
   server: { pm: 'pnpm', testExclude: ['**/*.it.test.ts'] }, // *.it.test.ts need Postgres (Testcontainers)
   client: { pm: 'pnpm', testExclude: [] },
   'reviewer-core': { pm: 'npm', testExclude: [] },
+  mcp: { pm: 'npm', testExclude: [] }, // zod 4, no @devdigest/shared alias, so no cross-alias dependents
   e2e: { pm: 'npm', tests: false }, // browser flows on seeded data — never run here
 };
 
