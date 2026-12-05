@@ -83,7 +83,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M1 | Run cost badge · severity filter on findings |
 | M2 | Skills in the product · Conventions extractor |
 | M3 | Intent layer · Smart Diff |
-| M4 | `devdigest-mcp` server (shipped: `mcp/`) · Blast Radius (reads `repo-intel`; `get_blast_radius` is a stub) |
+| M4 | `devdigest-mcp` server (shipped: `mcp/`) · Blast Radius (shipped: PR Overview block + `get_blast_radius`, reads the `repo-intel` index) |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |

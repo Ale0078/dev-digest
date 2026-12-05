@@ -6,6 +6,9 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## What Works
 <!-- Approaches and solutions that worked here, verified in a session. -->
 
+### 2026-12-05 · Turning a stub tool into a real one touches three test files together
+**What:** Adding `outputSchema` to an existing tool (as `get_blast_radius` did) means updating the `surface.test.ts` outputSchema list, `FakePort` (a new method and fixture in `test/helpers/fake-port.ts`), and `tools.test.ts`/`inmemory.test.ts` in one change. `request(..., schema)` strips unknown keys, so the local zod 4 schema may omit server-only fields such as `limits`. **Why it matters:** If one of the three is missed, the surface test fails with an unclear list diff. **Where:** `mcp/test/surface.test.ts`, `mcp/test/helpers/fake-port.ts`, `mcp/src/adapters/http-api.ts` (`request`)
+
 ## What Doesn't Work
 <!-- Dead ends and antipatterns: what was tried, why it failed, what to do instead. -->
 

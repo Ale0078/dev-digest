@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { existsSync } from 'node:fs';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import path from 'node:path';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
@@ -191,6 +192,20 @@ d('MCP bridge: compiled mcp/ stdio server <-> real API (Testcontainers pg, mock 
     expect(review).toMatchObject({ verdict: 'request_changes', score: run.structuredContent.score });
     expect(review.findings).toEqual(run.structuredContent.findings);
     expect(got.structuredContent.running).toEqual([]);
+  });
+
+  it('get_blast_radius returns the same downstream map as GET /pulls/:id/blast (the UI)', async () => {
+    const [seeded] = await pg.handle.db.select().from(t.repos).where(eq(t.repos.fullName, 'acme/payments-api'));
+    const prs = await pg.handle.db.select().from(t.pullRequests).where(eq(t.pullRequests.repoId, seeded!.id));
+    const pr482 = prs.find((p) => p.number === 482)!;
+    const api = (await app.inject({ method: 'GET', url: `/pulls/${pr482.id}/blast` })).json();
+    expect(api.downstream.length).toBeGreaterThan(0);
+
+    const r = await call('get_blast_radius', { repo: 'acme/payments-api', pr: 482 });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent.downstream).toEqual(api.downstream);
+    expect(r.structuredContent.stats).toEqual(api.stats);
+    expect(r.content[0].text).toContain('src/api/public/items.ts:23');
   });
 
   it('errors are forward-leading isError results (unknown repo, unknown agent, missing PR)', async () => {

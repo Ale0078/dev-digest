@@ -38,6 +38,9 @@ import { IntentService } from '../modules/intent/service.js';
 import type { LinkFetcher } from '../modules/intent/types.js';
 import { SmartDiffRepository } from '../modules/smart-diff/repository.js';
 import { SmartDiffService } from '../modules/smart-diff/service.js';
+import { BlastRepository } from '../modules/blast/repository.js';
+import { BlastService, PriorPrsService } from '../modules/blast/service.js';
+import { BFS_DEPTH, MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { loadDiff } from '../modules/reviews/diff-loader.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 
@@ -93,6 +96,8 @@ export class Container {
   private _linkFetcher?: LinkFetcher;
   private _intentService?: IntentService;
   private _smartDiffService?: SmartDiffService;
+  private _blastService?: BlastService;
+  private _priorPrsService?: PriorPrsService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -191,6 +196,28 @@ export class Container {
   get smartDiffService(): SmartDiffService {
     this._smartDiffService ??= new SmartDiffService(new SmartDiffRepository(this.db));
     return this._smartDiffService;
+  }
+
+  /** Blast radius read model (precomputed repo-intel index; no LLM, no reparse). */
+  get blastService(): BlastService {
+    this._blastService ??= new BlastService({
+      store: new BlastRepository(this.db),
+      repoIntel: this.repoIntel,
+      repoIntelEnabled: this.config.repoIntelEnabled,
+      limits: { max_callers_per_symbol: MAX_CALLERS_PER_SYMBOL, bfs_depth: BFS_DEPTH },
+      now: Date.now,
+    });
+    return this._blastService;
+  }
+
+  /** Prior PRs touching a PR's files (GitHub GraphQL behind an in-memory TTL cache). */
+  get priorPrsService(): PriorPrsService {
+    this._priorPrsService ??= new PriorPrsService({
+      store: new BlastRepository(this.db),
+      github: () => this.github(),
+      now: Date.now,
+    });
+    return this._priorPrsService;
   }
 
   /**

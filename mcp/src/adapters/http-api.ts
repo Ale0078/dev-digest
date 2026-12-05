@@ -6,6 +6,7 @@ import {
   ActiveRunSchema,
   AgentSchema,
   AnyObjectSchema,
+  BlastRadiusSchema,
   ConventionSchema,
   ErrorEnvelopeSchema,
   PrMetaSchema,
@@ -52,6 +53,9 @@ export class HttpDevDigestApi implements DevDigestPort {
   }
   listConventions(repoId: string, o?: CallOptions) {
     return this.request('GET', `/repos/${enc(repoId)}/conventions`, z.array(ConventionSchema), undefined, o);
+  }
+  getBlast(prId: string, o?: CallOptions) {
+    return this.request('GET', `/pulls/${enc(prId)}/blast`, BlastRadiusSchema, undefined, o);
   }
 
   private async request<T>(

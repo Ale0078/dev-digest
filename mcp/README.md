@@ -16,7 +16,7 @@ In Claude Code they appear as `mcp__devdigest_mcp__<tool>`.
 | `run_agent_on_pr(repo, pr, agent)` | starts a run, waits for it (progress notifications), returns `{verdict, score, findings}` | **yes**: paid LLM run, new review |
 | `get_findings(repo, pr, agent?, min_severity?, limit?, response_format?)` | latest completed review per agent, plus agents running now | no |
 | `get_conventions(repo, include_pending?)` | extracted coding rules with evidence file and lines | no |
-| `get_blast_radius(repo, pr)` | **stub**, always returns an error (homework) | no |
+| `get_blast_radius(repo, pr)` | what the PR can break: changed symbols, their callers as `file:line`, and the endpoints/crons those callers reach (reads the precomputed repo index; no LLM; same map as the UI) | no |
 
 `repo` is `owner/name` as added in DevDigest (case-insensitive); `pr` is the PR number. The PR must already
 be imported; importing a PR, adding a repo and extracting conventions stay in the UI. Every failure is an

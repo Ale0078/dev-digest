@@ -1,18 +1,56 @@
 {
+  "title": "Blast radius",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "{count, plural, one {symbol} other {symbols}}",
+    "callers": "{count, plural, one {caller} other {callers}}",
+    "endpoints": "{count, plural, one {endpoint} other {endpoints}}",
+    "crons": "{count, plural, one {cron/job} other {cron/jobs}}"
   },
   "view": {
-    "tree": "tree",
-    "graph": "graph"
+    "label": "View",
+    "tree": "Tree",
+    "graph": "Graph"
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
+  "callerCountCapped": "{count, plural, one {# caller} other {# callers}} (limit)",
+  "noSymbols": "No symbols declared in the changed files.",
+  "noDownstream": "{count, plural, one {# changed symbol} other {# changed symbols}}, no downstream callers found.",
+  "error": "Could not load the blast radius.",
+  "retry": "Retry",
+  "degraded": {
+    "badge": "Index degraded: {reason}",
+    "reason": {
+      "flag_off": "repo index is turned off",
+      "index_failed": "indexing failed",
+      "index_partial": "index is partial",
+      "repo_too_large": "repo is too large to index",
+      "no_data": "repo is not indexed yet"
+    }
+  },
+  "resync": "Resync",
+  "resyncing": "Resyncing…",
+  "resyncFailed": "Resync failed.",
+  "expand": "Expand {symbol}",
+  "collapse": "Collapse {symbol}",
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "legend": {
+      "changed": "changed symbols",
+      "callers": "callers",
+      "endpoints": "endpoints affected",
+      "crons": "cron/jobs affected"
+    }
+  },
+  "prior": {
+    "title": "Prior PRs touching these files",
+    "empty": "No earlier merged PRs touched these files.",
+    "item": "#{number} {title}",
+    "meta": "{author} · merged {date}",
+    "overlap": "{count, plural, one {# shared file} other {# shared files}}",
+    "unavailable": {
+      "github_not_configured": "Connect a GitHub token in Settings to see prior PRs.",
+      "github_error": "GitHub could not be reached; prior PRs are unavailable."
+    }
   }
 }
