@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { taskLine } from '../src/modules/reviews/helpers.js';
+import { findingRowToDto, taskLine } from '../src/modules/reviews/helpers.js';
 
 /**
  * Unit coverage for the review task-line. The key invariant: our trusted
@@ -20,5 +20,23 @@ describe('taskLine', () => {
     const line = taskLine(pull);
     expect(line).toMatch(/never .*withhold .*(or downgrade )?.*security/i);
     expect(line).toMatch(/review the entire diff/i);
+  });
+});
+
+describe('findingRowToDto', () => {
+  const row = {
+    id: 'f1', reviewId: 'r1', severity: 'major', category: 'bug', title: 't', file: 'a.ts',
+    startLine: 10, endLine: 12, rationale: 'r', suggestion: null, confidence: 0.9,
+    kind: 'finding', scope: null, trifectaComponents: null, acceptedAt: null, dismissedAt: null,
+  } as never;
+
+  it('keeps a valid line range as is', () => {
+    const dto = findingRowToDto(row);
+    expect([dto.start_line, dto.end_line]).toEqual([10, 12]);
+  });
+
+  it('never returns end_line below start_line', () => {
+    const dto = findingRowToDto({ ...(row as object), endLine: 4 } as never);
+    expect([dto.start_line, dto.end_line]).toEqual([10, 10]);
   });
 });
