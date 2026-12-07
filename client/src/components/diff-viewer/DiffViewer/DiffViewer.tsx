@@ -10,7 +10,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
 import { type DiffCommentApi } from "../comments";
-import { findingsByFile, type DiffFindingApi, type DiffGroup } from "../findings";
+import { findingsByFile, type DiffFindingApi, type DiffFocus, type DiffGroup } from "../findings";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
 import { GroupSection } from "../GroupSection";
@@ -20,11 +20,14 @@ export function DiffViewer({
   commenting,
   findingApi,
   groups,
+  focus,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   findingApi?: DiffFindingApi;
   groups?: DiffGroup[];
+  /** Deep-link target: that file starts open, is highlighted and scrolled into view. */
+  focus?: DiffFocus;
 }) {
   const t = useTranslations("shell");
   const byFile = React.useMemo(() => findingsByFile(findingApi?.findings ?? []), [findingApi?.findings]);
@@ -35,6 +38,7 @@ export function DiffViewer({
       commenting={commenting}
       findingApi={findingApi}
       fileFindings={byFile.get(f.path)}
+      focus={focus?.file === f.path ? focus : undefined}
     />
   );
   if (!files || files.length === 0) {

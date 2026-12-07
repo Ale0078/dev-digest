@@ -25,7 +25,7 @@ Routes (`src/app/**/page.tsx`) and the API surface each leans on (via
 flowchart TD
   ROOT["/"] -->|"useRepos → GET /repos"| PULLS["/repos/:repoId/pulls<br/>PR list"]
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
-  PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
+  PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)<br/>?tab=diff&file=&line= deep link"]
 
   SKILLS["/skills<br/>list + import drawer"] --> SKILL["/skills/:id<br/>config · preview · stats · versions · context"]
   SKILLS --> SKILLNEW["/skills/new<br/>create"]
@@ -35,7 +35,7 @@ flowchart TD
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
-  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
+  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff · /pulls/:id/brief<br/>POST /pulls/:id/brief · /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   SKILLS -->|"GET/POST /skills · PUT/DELETE /skills/:id<br/>POST /skills/import/preview (multipart) · /skills/token-count"| API
   SKILL -->|"GET /skills/:id · /versions · /stats<br/>POST /skills/:id/versions/:v/restore<br/>GET/PUT /skills/:id/context"| API
   AGENTS -->|"/agents · /agents/:id · GET/POST /agents/:id/skills<br/>GET/PUT /agents/:id/context"| API

@@ -37,6 +37,16 @@ export interface ProjectContextDeps {
 
 export type RunSkipReason = 'missing' | 'not_readable' | 'not_cloned' | 'truncated' | 'over_limit';
 
+export type BriefSkipReason = 'missing' | 'not_readable' | 'not_cloned';
+
+/** What the PR brief reads: the attachments of every enabled agent (see `forBrief`). */
+export interface BriefContext {
+  /** Documents, in prompt order, text already cut to the per-document cap. */
+  docs: ProjectContextDoc[];
+  /** Attached documents that could not be used. */
+  skipped: { path: string; reason: BriefSkipReason }[];
+}
+
 /** What one run injects, and what it did not (see `forRun`). */
 export interface RunContext {
   /** Documents to inject, in prompt order, text already cut to the per-document cap. */
@@ -200,6 +210,46 @@ export class ProjectContextService {
       skipped,
       attachedCount: paths.length,
     };
+  }
+
+  /**
+   * Documents for a PR brief: attachments of every enabled agent (agents by creation order, each
+   * agent's own paths then its effective skills'), each path once. Same per-document cap as a run, no
+   * block cap (the brief's own token budget applies). Never throws for a bad document.
+   */
+  async forBrief(input: { workspaceId: string; clonePath: string | null }): Promise<BriefContext> {
+    const agentIds = await this.deps.store.enabledAgentIds(input.workspaceId);
+    const perAgent: string[] = [];
+    for (const agentId of agentIds) {
+      const own = await this.deps.store.getAgentPaths(agentId);
+      const skills = await this.deps.skills.effectiveSkills(agentId);
+      const bySkill = await this.deps.store.skillPaths(skills.map((s) => s.id));
+      perAgent.push(...orderRunDocs(own, skills.map((s) => bySkill.get(s.id) ?? [])));
+    }
+    const paths = orderRunDocs(perAgent, []);
+    if (paths.length === 0) return { docs: [], skipped: [] };
+    const { clonePath } = input;
+    if (!clonePath) {
+      return { docs: [], skipped: paths.map((path) => ({ path, reason: 'not_cloned' as const })) };
+    }
+    const count = (t: string) => this.deps.tokens.count(t);
+    const loaded = await Promise.all(
+      paths.map(async (path) => ({
+        path,
+        res: await this.deps.readText(clonePath, path, { maxBytes: MAX_DOC_BYTES }),
+      })),
+    );
+    const docs: ProjectContextDoc[] = [];
+    const skipped: BriefContext['skipped'] = [];
+    for (const { path, res } of loaded) {
+      if (!res.ok) {
+        skipped.push({ path, reason: res.reason });
+        continue;
+      }
+      const cut = truncateToTokens(res.text, MAX_DOC_TOKENS, count);
+      docs.push({ path, text: cut.text, ...(cut.truncated ? { truncated: true } : {}) });
+    }
+    return { docs, skipped };
   }
 
   // ---- internals ---------------------------------------------------------------------

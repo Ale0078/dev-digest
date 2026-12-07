@@ -15,6 +15,14 @@ export interface DiffFindingApi {
   renderFinding: (f: FindingRecord) => ReactNode;
 }
 
+/** A deep-link target inside the diff: one file, optionally one new-side line. */
+export interface DiffFocus {
+  file: string;
+  line: number | null;
+  /** Set when `line` is not part of the file's shown diff: shown under the file header instead of a line highlight. */
+  lineNotice?: string;
+}
+
 /** One role group of the Smart Diff view. */
 export interface DiffGroup {
   key: string;

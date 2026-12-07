@@ -29,11 +29,13 @@ function Populated({
   detecting,
   onDetect,
   error,
+  hideRiskAreas,
 }: {
   intent: PrIntentRecord;
   detecting: boolean;
   onDetect: () => void;
   error: string | null;
+  hideRiskAreas?: boolean;
 }) {
   const t = useTranslations("intent");
   const conf = confidenceColors(intent.confidence);
@@ -72,7 +74,7 @@ function Populated({
         </div>
       </div>
 
-      {intent.risk_areas.length > 0 && (
+      {!hideRiskAreas && intent.risk_areas.length > 0 && (
         <div>
           <div style={s.colTitle}>{t("riskAreas")}</div>
           <div style={s.chips}>
@@ -120,7 +122,8 @@ function Populated({
   );
 }
 
-export function IntentCard({ prId }: { prId: string | null }) {
+/** `hideRiskAreas`: the PR Brief shows its own Risk areas, so the intent's chips are left out. */
+export function IntentCard({ prId, hideRiskAreas }: { prId: string | null; hideRiskAreas?: boolean }) {
   const t = useTranslations("intent");
   const { data, isLoading, isError, refetch } = usePrIntent(prId);
   const detect = useDetectIntent(prId);
@@ -148,6 +151,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
         detecting={detect.isPending}
         onDetect={() => detect.mutate()}
         error={detectError}
+        hideRiskAreas={hideRiskAreas}
       />
     );
   } else {
