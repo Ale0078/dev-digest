@@ -81,12 +81,17 @@ describe('AI contracts parse fixtures', () => {
         downstream: [
           {
             symbol: 'rateLimit',
-            callers: [{ name: 'publicRouter', file: 'b.ts', line: 23 }],
+            callers: [{ name: 'publicRouter', file: 'b.ts', line: 23, endpoints: ['GET /x'], crons: [] }],
             endpoints_affected: ['GET /x'],
             crons_affected: ['c'],
           },
         ],
         summary: 's',
+        stats: { symbols: 1, callers: 1, endpoints: 1, crons: 1 },
+        degraded: false,
+        reason: null,
+        indexed_sha: 'abc',
+        limits: { max_callers_per_symbol: 20, bfs_depth: 2 },
       }),
     ).not.toThrow();
     expect(() =>

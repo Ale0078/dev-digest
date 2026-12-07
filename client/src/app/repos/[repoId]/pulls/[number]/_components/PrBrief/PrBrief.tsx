@@ -1,5 +1,6 @@
 /* PrBrief — the PR Brief on the Overview tab: summary (optionally under the latest verdict),
-   Intent + Risk areas, Blast radius, Review focus, the input inventory and a usage footer.
+   Intent + Risk areas, Review focus, the input inventory and a usage footer. The blast radius is
+   not part of the brief: the Overview tab shows it in `BlastRadiusCard`.
    Generation is user-triggered only; GET shows the stored brief without a model call.
    Model-written text is rendered as JSX text only (never Markdown or HTML). */
 "use client";
@@ -16,7 +17,6 @@ import { IntentCard } from "../IntentCard";
 import { shortSha } from "../IntentCard/helpers";
 import { VerdictBanner } from "../VerdictBanner";
 import { countBlockers } from "../VerdictBanner/helpers";
-import { BlastBlock } from "./BlastBlock";
 import { InputsUsed } from "./InputsUsed";
 import { ReviewFocus } from "./ReviewFocus";
 import { RiskAreas } from "./RiskAreas";
@@ -97,7 +97,6 @@ export function PrBrief({
   } else if (brief) {
     const missing = missingInputs(brief.inputs);
     const review = newestCompletedReview(reviews);
-    const blastInput = brief.inputs.find((i) => i.kind === "blast_radius");
     body = (
       <div style={s.section}>
         {errorBlock}
@@ -120,15 +119,8 @@ export function PrBrief({
             <p style={s.summary}>{brief.summary}</p>
           </div>
         )}
-        <div data-testid="brief-row" style={s.row}>
-          <div style={s.column}>
-            <IntentCard prId={prId} hideRiskAreas />
-            <RiskAreas risks={brief.risks.risks} onOpen={onOpenInDiff} />
-          </div>
-          <div style={s.column}>
-            <BlastBlock blast={brief.blast} input={blastInput} onOpen={onOpenInDiff} />
-          </div>
-        </div>
+        <IntentCard prId={prId} hideRiskAreas />
+        <RiskAreas risks={brief.risks.risks} onOpen={onOpenInDiff} />
         <ReviewFocus items={brief.review_focus} onOpen={onOpenInDiff} />
         <InputsUsed inputs={brief.inputs} />
         <div style={s.footer}>

@@ -11,6 +11,7 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  PullTouchingFiles,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 
@@ -399,6 +400,69 @@ export class OctokitGitHubClient implements GitHubClient {
       name: x.repository.name,
       number: x.number,
     }));
+  }
+
+  async listPullsTouchingFiles(
+    repo: RepoRef,
+    files: string[],
+    opts: { commitsPerFile: number },
+  ): Promise<PullTouchingFiles[]> {
+    if (files.length === 0) return [];
+    interface HistoryNode {
+      associatedPullRequests?: {
+        nodes?: ({ number: number; title: string; mergedAt: string | null; author: { login: string } | null } | null)[];
+      };
+    }
+    interface HistoryData {
+      repository?: {
+        defaultBranchRef?: { target?: Record<string, { nodes?: HistoryNode[] } | undefined> } | null;
+      };
+    }
+    // Paths are passed ONLY as GraphQL variables ($p0..); aliases f0..fN are
+    // built from the index, never from user text.
+    const vars = files.map((_, i) => `$p${i}: String!`).join(', ');
+    const aliases = files
+      .map(
+        (_, i) => `f${i}: history(path: $p${i}, first: $n) {
+          nodes { associatedPullRequests(first: 3) { nodes { number title mergedAt author { login } } } }
+        }`,
+      )
+      .join('\n');
+    const query = `query($owner: String!, $name: String!, $n: Int!, ${vars}) {
+      repository(owner: $owner, name: $name) {
+        defaultBranchRef { target { ... on Commit { ${aliases} } } }
+      }
+    }`;
+    const variables: Record<string, unknown> = {
+      owner: repo.owner,
+      name: repo.name,
+      n: opts.commitsPerFile,
+    };
+    files.forEach((f, i) => {
+      variables[`p${i}`] = f;
+    });
+    const data = await withRetry(() =>
+      withTimeout(this.octokit.graphql<HistoryData>(query, variables), TIMEOUT),
+    );
+    const target = data.repository?.defaultBranchRef?.target ?? {};
+    const byNumber = new Map<number, PullTouchingFiles>();
+    files.forEach((file, i) => {
+      for (const commit of target[`f${i}`]?.nodes ?? []) {
+        for (const pr of commit.associatedPullRequests?.nodes ?? []) {
+          if (!pr) continue;
+          const entry = byNumber.get(pr.number) ?? {
+            number: pr.number,
+            title: pr.title,
+            mergedAt: pr.mergedAt,
+            author: pr.author?.login ?? 'unknown',
+            files: [],
+          };
+          if (!entry.files.includes(file)) entry.files.push(file);
+          byNumber.set(pr.number, entry);
+        }
+      }
+    });
+    return [...byNumber.values()];
   }
 
   async currentLogin(): Promise<string> {

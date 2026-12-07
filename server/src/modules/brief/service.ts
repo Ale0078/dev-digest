@@ -17,17 +17,16 @@ import {
 import { classifyFile } from '../smart-diff/classify.js';
 import { CALL_NAME, MAX_INPUT_TOKENS } from './constants.js';
 import {
+  blastFacts,
   blastStatus,
-  blastToContract,
   buildInventory,
   hunkRanges,
   isStale,
   issueForPrompt,
   readStored,
-  type BlastView,
 } from './helpers.js';
 import type {
-  BriefBlastResult,
+  BlastRadius,
   BriefDeps,
   BriefIssue,
   BriefLogger,
@@ -135,20 +134,14 @@ export class BriefService {
     const [intent, issues, blastRes, docs] = await Promise.all([
       this.deps.intent(workspaceId, pull.id).catch(() => null),
       this.deps.linkedIssues(workspaceId, pull.id).catch((): BriefIssue[] => []),
-      this.deps
-        .blast(
-          pull.repo.id,
-          rows.map((r) => r.path),
-        )
-        .catch((): BriefBlastResult | null => null),
+      this.deps.blast(workspaceId, pull.id).catch((): BlastRadius | null => null),
       this.deps
         .projectDocs({ workspaceId, clonePath: pull.repo.clonePath })
         .catch((): BriefProjectDocs => ({ docs: [], skipped: [] })),
     ]);
 
     const status = blastStatus(blastRes);
-    const view: BlastView | null =
-      blastRes && status.status !== 'missing' ? blastToContract(blastRes) : null;
+    const blast = blastRes && status.status !== 'missing' ? blastFacts(blastRes) : null;
     const intentStale = intent?.stale ?? false;
 
     const input: BriefPromptInput = {
@@ -166,7 +159,7 @@ export class BriefService {
             stale: intentStale,
           }
         : null,
-      blast: view ? { summary: view.blast.summary, files: view.files } : null,
+      blast,
       files,
       issues: issues.filter((i) => i.status === 'fetched').map(issueForPrompt),
       docs: docs.docs,
@@ -209,13 +202,12 @@ export class BriefService {
 
     const grounded = groundBrief(res.data, {
       prRanges: new Map(files.map((f) => [f.path, f.ranges])),
-      blastFiles: new Set(view?.files ?? []),
+      blastFiles: new Set(blast?.files ?? []),
     });
 
     const now = this.deps.now();
     const stored = StoredPrBrief.parse({
       summary: grounded.summary,
-      ...(view ? { blast: view.blast } : {}),
       risks: { risks: grounded.risks },
       review_focus: grounded.review_focus,
       head_sha: pull.headSha,

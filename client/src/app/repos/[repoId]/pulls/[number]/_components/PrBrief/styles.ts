@@ -30,13 +30,6 @@ export const s = {
     color: "var(--text-primary)",
     whiteSpace: "pre-wrap",
   } satisfies CSSProperties,
-  row: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-    gap: 16,
-    alignItems: "start",
-  } satisfies CSSProperties,
-  column: { display: "flex", flexDirection: "column", gap: 16, minWidth: 0 } satisfies CSSProperties,
   colTitle: {
     fontSize: 11.5,
     fontWeight: 700,
@@ -99,7 +92,6 @@ export const s = {
     display: "inline-grid",
     placeItems: "center",
   } satisfies CSSProperties,
-  chips: { display: "flex", gap: 6, flexWrap: "wrap" } satisfies CSSProperties,
   inputRow: {
     display: "flex",
     gap: 8,

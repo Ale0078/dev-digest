@@ -33,16 +33,6 @@ export interface BriefStore {
   put(prId: string, json: unknown): Promise<void>;
 }
 
-/** Blast result slice the brief reads (structurally `BlastResult`). */
-export interface BriefBlastResult {
-  changedSymbols: { file: string; name: string; kind: string }[];
-  callers: { file: string; symbol: string; viaSymbol: string; line: number }[];
-  impactedEndpoints: string[];
-  factsByFile?: Record<string, { endpoints: string[]; crons: string[] }>;
-  degraded?: boolean;
-  reason?: string;
-}
-
 /** One linked issue (structurally `LinkedIssue` of the intent module). */
 export interface BriefIssue {
   ref: string;
@@ -74,7 +64,8 @@ export interface BriefDeps {
   /** The stored intent of the PR, or null when none. */
   intent: (workspaceId: string, prId: string) => Promise<PrIntentRecord | null>;
   linkedIssues: (workspaceId: string, prId: string) => Promise<BriefIssue[]>;
-  blast: (repoId: string, files: string[]) => Promise<BriefBlastResult>;
+  /** The PR's blast radius from the blast module (`BlastService.get`), the single blast-radius source. */
+  blast: (workspaceId: string, prId: string) => Promise<BlastRadius>;
   projectDocs: (input: { workspaceId: string; clonePath: string | null }) => Promise<BriefProjectDocs>;
   resolveModel: (workspaceId: string) => Promise<BriefModel>;
   tokenizer: { count(text: string): number };

@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import prReview from "../../../../../../../../messages/en/prReview.json";
 
 vi.mock("../PrBrief", () => ({ PrBrief: () => <h2>PR Brief</h2> }));
+vi.mock("../BlastRadiusCard", () => ({ BlastRadiusCard: () => <h2>Blast radius</h2> }));
 
 import { OverviewTab } from "./OverviewTab";
 
@@ -13,7 +14,14 @@ describe("OverviewTab", () => {
   it("shows the PR Brief section above the description", () => {
     render(
       <NextIntlClientProvider locale="en" messages={{ prReview }}>
-        <OverviewTab prId="p1" prBody="Adds rate limiting." onOpenInDiff={vi.fn()} />
+        <OverviewTab
+          prId="p1"
+          prBody="Adds rate limiting."
+          repoId="r1"
+          repoFullName="acme/api"
+          headSha="abc"
+          onOpenInDiff={vi.fn()}
+        />
       </NextIntlClientProvider>,
     );
     const brief = screen.getByText("PR Brief");

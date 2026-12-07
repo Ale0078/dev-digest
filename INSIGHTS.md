@@ -12,32 +12,8 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
-### 2026-12-05 · Blast radius (M4) has no route in this fork; `PrDetail.linked_issue` is never filled
-**What:** Found while writing `specs/SPEC-02-pr-brief.md` (by reading code). The homework text says `GET /pulls/:id/blast` exists, but there is no `blast/` module, no route in `server/src/modules/index.ts` and no client blast card. Only `repoIntel.getBlastRadius(repoId, changedFiles)` (`server/src/modules/repo-intel/service.ts`), `client/messages/en/blast.json` and the stub MCP tool `mcp/src/tools/get-blast-radius.ts` exist; the facade returns no summary string. Likewise `PrDetail.linked_issue` is in the contract but the pulls route never sets it; linked issues are fetched only inside intent detection (`server/src/modules/intent/service.ts`), and the intent record keeps issue refs and titles, not issue text. **Why it matters:** Consumers (PR Brief, SPEC-02) must call `repoIntel` directly and build the blast summary in code, and must reuse or extract intent's issue gathering instead of reading `linked_issue`. **Where:** `server/src/modules/repo-intel/`, `server/src/modules/intent/service.ts`, `server/src/vendor/shared/contracts/platform.ts`
-
-### 2026-12-05 · Project Context (M5) is half-built too; docs are labelled by index and resolved per repo
-**What:** Found while writing `specs/SPEC-01-project-context.md` (by reading the code, not by running it). Several pieces exist but nothing connects them:
-- the `PromptParts.specs` → `## Project context` slot (`reviewer-core/src/prompt.ts`);
-- `RunTrace.specs_read` and `PromptAssembly.specs` in both contract copies;
-- the `TraceBody` "Specs read" row;
-- `SpecFile`;
-- the client hooks `useContextFiles`/`useReindexContext` (`client/src/lib/hooks/core.ts`), which call `GET /repos/:id/context`, a route that does not exist;
-- `client/messages/en/context.json`.
-
-`run-executor.ts` hard-codes `specs_read: []`. Each doc block is labelled `spec-${i}`, not by its path, so the model cannot cite a document. The label also goes into the `wrapUntrusted` attribute unescaped. That is safe only while labels are constants. **Why it matters:**
-- Reuse these pieces; don't recreate them.
-- Escape the label before putting paths into it.
-- Agents and skills are workspace-wide, but files live per clone, so attached paths must be resolved against the PR's repo at run time, and a missing path must be handled.
-- The clone is reset (`reset --hard`) on every resync, so nothing can be written into it.
-
-**Where:** `reviewer-core/src/prompt.ts` (`wrapUntrusted`, `assemblePrompt`), `server/src/modules/reviews/run-executor.ts`, `server/src/adapters/git/simple-git.ts`
-
-### 2026-12-05 · `mcp/` is missing from `checks.mjs` and from the implementer's self-verify list
-**Supersedes:** 2026-12-05 · A new top-level package must be added to the pr-self-review routing table
-**What:** Besides `routing.md`, a new package also has to go into `PACKAGES` in `.claude/skills/pr-self-review/scripts/checks.mjs`. That map holds only `server`, `client`, `reviewer-core` and `e2e`, so a diff in `mcp/**` gets no typecheck and no `vitest related` in `/pr-self-review`. `.claude/agents/implementer.md` (Procedure 3 → Checks) also lists no `mcp` command, although `implementation-planner.md` does (`cd mcp && npm run typecheck && npm test`). **Why it matters:** An `mcp/` change can pass the pre-PR gate with a broken typecheck. When you add a package, update `routing.md`, `checks.mjs` `PACKAGES` and the implementer's check list together. **Where:** `.claude/skills/pr-self-review/scripts/checks.mjs` (`PACKAGES`), `.claude/agents/implementer.md`
-
-### 2026-12-05 · `server/clones/` holds a full copy of this repo, so repo-wide globs return duplicates
-**What:** The indexer clones the repos you add into `server/clones/<owner>/<repo>` (git-ignored by `.gitignore` `clones/`), and this repo itself has been added there (`server/clones/Ale0078/dev-digest`). As a result, `find`/Glob over `**/specs`, `**/INSIGHTS.md`, `.claude/**` or `**/SPEC-*.md` also return stale copies. **Why it matters:** Any "next free ID" or "all specs" scan, such as the `spec-creator` SPEC-NN numbering, must exclude `server/clones/**` (and `node_modules`), or it picks numbers and rules from an old snapshot. **Where:** `server/clones/`, `.claude/agents/spec-creator.md` (Hard rules → Scope of repo search)
+### 2026-12-07 · One blast radius: the PR Brief reads `BlastService`, and stores and shows no blast of its own
+**What:** h-4 (Blast Radius) and h-5 (SPEC-02 PR Brief) each built a blast radius. h-5 had `brief/helpers.ts` `blastToContract`, which called `repoIntel.getBlastRadius` directly, plus `PrBrief.blast` and a `BlastBlock` UI. h-4 had `modules/blast` `BlastService`, which gates on the index state, then `GET /pulls/:id/blast` and `BlastRadiusCard`. The merge on `homeworks/h-4` kept only h-4's. `BriefDeps.blast` is now `(workspaceId, prId) => blastService.get(...)`, and `blastFacts` passes only `summary` plus distinct caller files to the prompt and grounding. `PrBrief.blast`, `BlastBlock` and its i18n keys are gone. Old stored briefs that still carry a `blast` key parse fine, because zod strips unknown keys. The textual merge had no conflict in `contracts/brief.ts`; the clash showed up only in typecheck (h-4 made `BlastRadius` stricter). **Why it matters:** A change to blast radius now goes through `modules/blast` only. SPEC-02 AC-50/51 (a Blast radius block inside the brief) are superseded by this decision. After merging branches that both touch `vendor/shared`, typecheck every package before you call the merge resolved. **Where:** `server/src/modules/brief/{service,helpers,types}.ts`, `server/src/platform/container.ts` (`briefService`), `client/.../PrBrief/PrBrief.tsx`, `specs/SPEC-02-pr-brief.md`
 
 ### 2026-12-05 · A new top-level package must be added to the pr-self-review routing table
 **What:** `.claude/skills/pr-self-review/references/routing.md` lists modules and path globs explicitly: `security`/`typescript-expert` globs and the "Module rules in every brief" list. A new package (`mcp/` in M4) matches only the built-in `correctness` lens and generic content triggers until it is added, so reviewer briefs miss its `CLAUDE.md` rules. M4 added `mcp/src/**` + `.mcp.json` to `security`, `mcp/src/**` to `typescript-expert`, and `mcp/CLAUDE.md` to the brief rules. The `implementer` cannot do this (it is barred from `.claude/**`), so the main session must. **Why it matters:** Put a "routing.md update (main session)" step into any plan that creates a package. **Where:** `.claude/skills/pr-self-review/references/routing.md`

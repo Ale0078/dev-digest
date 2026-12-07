@@ -6,8 +6,8 @@ import {
   type PrIntentRecord,
 } from '@devdigest/shared';
 import type { BriefInputKind } from '@devdigest/shared';
-import { MAX_BLAST_FILES, MAX_CALLERS_PER_SYMBOL, REASON } from './constants.js';
-import type { BriefBlastResult, BriefIssue, BriefProjectDocs } from './types.js';
+import { MAX_BLAST_FILES, REASON } from './constants.js';
+import type { BriefIssue, BriefProjectDocs } from './types.js';
 
 /** Pure helpers of the brief module (no I/O). */
 
@@ -27,43 +27,11 @@ export function hunkRanges(patch: string | null): { start: number; count: number
   return out;
 }
 
-export interface BlastView {
-  blast: BlastRadius;
-  /** Distinct caller files, in first-seen order (capped). */
-  files: string[];
-}
-
-/** Map the repo-intel result onto the `BlastRadius` contract; the summary is built in code. */
-export function blastToContract(r: BriefBlastResult): BlastView {
-  const callerFiles: string[] = [];
-  for (const c of r.callers) if (!callerFiles.includes(c.file)) callerFiles.push(c.file);
-  const summary =
-    `${r.changedSymbols.length} changed symbols · ${r.callers.length} callers in ` +
-    `${callerFiles.length} files · ${r.impactedEndpoints.length} endpoints`;
-  const downstream = r.changedSymbols
-    .map((s) => {
-      const callers = r.callers.filter((c) => c.viaSymbol === s.name);
-      const files = new Set(callers.map((c) => c.file));
-      return {
-        symbol: s.name,
-        callers: callers
-          .slice(0, MAX_CALLERS_PER_SYMBOL)
-          .map((c) => ({ name: c.symbol, file: c.file, line: c.line })),
-        endpoints_affected: [
-          ...new Set([...files].flatMap((f) => r.factsByFile?.[f]?.endpoints ?? [])),
-        ],
-        crons_affected: [...new Set([...files].flatMap((f) => r.factsByFile?.[f]?.crons ?? []))],
-      };
-    })
-    .filter((d) => d.callers.length > 0);
-  return {
-    blast: {
-      changed_symbols: r.changedSymbols.map((s) => ({ name: s.name, file: s.file, kind: s.kind })),
-      downstream,
-      summary,
-    },
-    files: callerFiles.slice(0, MAX_BLAST_FILES),
-  };
+/** The blast facts the brief prompt reads: the code-built summary and distinct caller files (capped). */
+export function blastFacts(b: BlastRadius): { summary: string; files: string[] } {
+  const files: string[] = [];
+  for (const d of b.downstream) for (const c of d.callers) if (!files.includes(c.file)) files.push(c.file);
+  return { summary: b.summary, files: files.slice(0, MAX_BLAST_FILES) };
 }
 
 export interface BlastStatus {
@@ -72,9 +40,9 @@ export interface BlastStatus {
 }
 
 /** `null` = the call threw. A result with data counts as `degraded` when flagged; no changed symbols = missing. */
-export function blastStatus(r: BriefBlastResult | null): BlastStatus {
+export function blastStatus(r: BlastRadius | null): BlastStatus {
   if (!r) return { status: 'missing', reason: REASON.blastFailed };
-  if (r.changedSymbols.length === 0) return { status: 'missing', reason: REASON.blastNoSymbols };
+  if (r.changed_symbols.length === 0) return { status: 'missing', reason: REASON.blastNoSymbols };
   if (r.degraded) return { status: 'degraded', reason: REASON.blastDegraded };
   return { status: 'used', reason: null };
 }

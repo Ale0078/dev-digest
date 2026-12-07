@@ -1,4 +1,4 @@
-import { err, ok, type ActiveRun, type Agent, type ApiFailure, type Convention, type Finding, type PrMeta, type Repo, type Result, type Review, type RunStart, type RunSummary } from '../../src/domain/types.js';
+import { err, ok, type ActiveRun, type Agent, type ApiFailure, type BlastMap, type Convention, type Finding, type PrMeta, type Repo, type Result, type Review, type RunStart, type RunSummary } from '../../src/domain/types.js';
 import type { Deps } from '../../src/application/deps.js';
 import type { CallOptions, DevDigestPort } from '../../src/ports.js';
 
@@ -32,6 +32,36 @@ export const review = (over: Partial<Review> = {}): Review => ({
   ...over,
 });
 
+export const blastMap = (over: Partial<BlastMap> = {}): BlastMap => ({
+  changed_symbols: [
+    { name: 'rateLimit', file: 'src/middleware/ratelimit.ts', kind: 'function' },
+    { name: 'bucketKey', file: 'src/middleware/ratelimit.ts', kind: 'function' },
+  ],
+  downstream: [
+    {
+      symbol: 'rateLimit',
+      callers: [
+        { name: 'publicRouter', file: 'src/api/public/items.ts', line: 23, endpoints: ['GET /api/public/items'], crons: [] },
+        { name: 'buildServer', file: 'src/server.ts', line: 88, endpoints: [], crons: [] },
+      ],
+      endpoints_affected: ['GET /api/public/items'],
+      crons_affected: [],
+    },
+    {
+      symbol: 'bucketKey',
+      callers: [{ name: 'resetBuckets', file: 'src/jobs/reset-buckets.ts', line: 14, endpoints: [], crons: ['0 * * * *'] }],
+      endpoints_affected: [],
+      crons_affected: ['0 * * * *'],
+    },
+  ],
+  summary: '2 changed symbols · 3 callers · 1 endpoint · 1 cron',
+  stats: { symbols: 2, callers: 3, endpoints: 1, crons: 1 },
+  degraded: false,
+  reason: null,
+  indexed_sha: '9f8e7d6c5b4a',
+  ...over,
+});
+
 export const AGENTS: Agent[] = [
   { id: 'a1', name: 'General Reviewer', description: 'General review', provider: 'openai', model: 'gpt-4.1', enabled: true },
   { id: 'a2', name: 'Security Reviewer', description: 'Security', provider: 'openai', model: 'gpt-4.1', enabled: false },
@@ -57,6 +87,7 @@ export class FakePort implements DevDigestPort {
   reviews: Review[] = [review()];
   active: ActiveRun[] = [];
   conventions: Convention[] = [];
+  blast: BlastMap = blastMap();
   /** method -> failures to return, consumed one per call. */
   failures: Partial<Record<Method, ApiFailure[]>> = {};
   private polls = 0;
@@ -115,6 +146,10 @@ export class FakePort implements DevDigestPort {
   async listConventions(repoId: string, o?: CallOptions) {
     this.rec('listConventions', repoId, o);
     return this.fail<Convention[]>('listConventions') ?? ok(this.conventions);
+  }
+  async getBlast(prId: string, o?: CallOptions) {
+    this.rec('getBlast', prId, o);
+    return this.fail<BlastMap>('getBlast') ?? ok(this.blast);
   }
 }
 

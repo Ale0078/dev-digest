@@ -158,6 +158,10 @@ export class RepoIntelService implements RepoIntel {
         reason: `sync_failed:${err instanceof Error ? err.message : String(err)}`,
       };
     }
+    // An incremental pass keeps a non-full status sticky (it only proves the
+    // changed slice is clean), so a partial/degraded index needs a full rebuild.
+    const state = await this.repo.tryGetIndexState(repoId);
+    if (state && state.status !== 'full') return this.indexRepo(repoId);
     return runIncremental(this.container, this.repo, { repoId });
   }
 
@@ -335,7 +339,12 @@ export class RepoIntelService implements RepoIntel {
       nameSet.add(s.name);
     }
     if (nameSet.size === 0) {
-      return { changedSymbols, callers: [], impactedEndpoints: [], degraded: false };
+      return {
+        changedSymbols,
+        callers: [],
+        impactedEndpoints: [],
+        ...persistentDegradation(state.status),
+      };
     }
 
     // Resolved cross-file callers.
@@ -371,9 +380,20 @@ export class RepoIntelService implements RepoIntel {
     }
     callers.sort((a, b) => b.rank - a.rank);
 
-    // Precomputed facts per caller file (endpoints + crons), so consumers can
-    // attribute them to the changed symbol whose callers live in that file.
-    const facts = await this.repo.getFileFacts(repoId, callerFiles);
+    // Cap PER changed symbol (rank-sorted list, so the best callers survive):
+    // a global slice would let one hot symbol starve every other symbol.
+    const perSymbol = new Map<string, number>();
+    const keptCallers = callers.filter((c) => {
+      const n = perSymbol.get(c.viaSymbol) ?? 0;
+      if (n >= MAX_CALLERS_PER_SYMBOL) return false;
+      perSymbol.set(c.viaSymbol, n + 1);
+      return true;
+    });
+
+    // Precomputed facts per KEPT caller file (endpoints + crons), so consumers
+    // can attribute them to the changed symbol whose callers live in that file.
+    const keptFiles = [...new Set(keptCallers.map((c) => c.file))];
+    const facts = await this.repo.getFileFacts(repoId, keptFiles);
     const endpoints = new Set<string>();
     const factsByFile: Record<string, { endpoints: string[]; crons: string[] }> = {};
     for (const f of facts) {
@@ -383,10 +403,10 @@ export class RepoIntelService implements RepoIntel {
 
     return {
       changedSymbols,
-      callers: callers.slice(0, MAX_CALLERS_PER_SYMBOL),
+      callers: keptCallers,
       impactedEndpoints: [...endpoints],
       factsByFile,
-      degraded: false,
+      ...persistentDegradation(state.status),
     };
   }
 
@@ -762,4 +782,11 @@ function enclosingSymbolName(
 async function readClone(clonePath: string, file: string): Promise<string | null> {
   // S6 — containment-checked: a committed symlink can't read outside the clone.
   return readContainedFile(clonePath, file);
+}
+
+/** A `partial` index still serves blast, but the consumer must be told it is incomplete. */
+function persistentDegradation(
+  status: string,
+): { degraded: false } | { degraded: true; reason: 'index_partial' } {
+  return status === 'partial' ? { degraded: true, reason: 'index_partial' } : { degraded: false };
 }

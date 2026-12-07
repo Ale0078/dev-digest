@@ -38,6 +38,9 @@ import { IntentService } from '../modules/intent/service.js';
 import type { LinkFetcher } from '../modules/intent/types.js';
 import { SmartDiffRepository } from '../modules/smart-diff/repository.js';
 import { SmartDiffService } from '../modules/smart-diff/service.js';
+import { BlastRepository } from '../modules/blast/repository.js';
+import { BlastService, PriorPrsService } from '../modules/blast/service.js';
+import { BFS_DEPTH, MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { ProjectContextRepository } from '../modules/project-context/repository.js';
 import { ProjectContextService } from '../modules/project-context/service.js';
 import { scanCloneDocs } from '../adapters/clone-docs/index.js';
@@ -98,6 +101,8 @@ export class Container {
   private _linkFetcher?: LinkFetcher;
   private _intentService?: IntentService;
   private _smartDiffService?: SmartDiffService;
+  private _blastService?: BlastService;
+  private _priorPrsService?: PriorPrsService;
   private _projectContextService?: ProjectContextService;
   private _briefService?: BriefService;
 
@@ -200,6 +205,28 @@ export class Container {
     return this._smartDiffService;
   }
 
+  /** Blast radius read model (precomputed repo-intel index; no LLM, no reparse). */
+  get blastService(): BlastService {
+    this._blastService ??= new BlastService({
+      store: new BlastRepository(this.db),
+      repoIntel: this.repoIntel,
+      repoIntelEnabled: this.config.repoIntelEnabled,
+      limits: { max_callers_per_symbol: MAX_CALLERS_PER_SYMBOL, bfs_depth: BFS_DEPTH },
+      now: Date.now,
+    });
+    return this._blastService;
+  }
+
+  /** Prior PRs touching a PR's files (GitHub GraphQL behind an in-memory TTL cache). */
+  get priorPrsService(): PriorPrsService {
+    this._priorPrsService ??= new PriorPrsService({
+      store: new BlastRepository(this.db),
+      github: () => this.github(),
+      now: Date.now,
+    });
+    return this._priorPrsService;
+  }
+
   /** Project Context (M5): clone documents, agent/skill attachments, per-run injection. */
   get projectContextService(): ProjectContextService {
     this._projectContextService ??= new ProjectContextService({
@@ -219,7 +246,7 @@ export class Container {
       store: new BriefRepository(this.db),
       intent: async (workspaceId, prId) => (await this.intentService.get(workspaceId, prId)).intent,
       linkedIssues: (workspaceId, prId) => this.intentService.linkedIssues(workspaceId, prId),
-      blast: (repoId, files) => this.repoIntel.getBlastRadius(repoId, files),
+      blast: (workspaceId, prId) => this.blastService.get(workspaceId, prId),
       projectDocs: (input) => this.projectContextService.forBrief(input),
       resolveModel: async (workspaceId) => {
         const choice = await resolveFeatureModel(this, workspaceId, 'risk_brief');

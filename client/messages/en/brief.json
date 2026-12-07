@@ -2,7 +2,6 @@
   "title": "PR Brief",
   "block": {
     "intent": "Intent",
-    "blast": "Blast radius",
     "risks": "Risk areas",
     "history": "PR history",
     "focus": "Review focus — read these first",
@@ -24,9 +23,6 @@
   "generateFailed": "Brief generation failed.",
   "stale": "Stale · generated at {sha}",
   "missingNotice": "Brief built without: {inputs}.",
-  "blastUnavailable": "Blast radius unavailable: {reason}",
-  "blastUnavailableNoReason": "Blast radius unavailable.",
-  "blastNoCallers": "No callers affected.",
   "severity": {
     "high": "High",
     "medium": "Medium",

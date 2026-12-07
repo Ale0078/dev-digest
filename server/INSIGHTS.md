@@ -18,6 +18,13 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-05 · Blast Radius: facade fixed; `getResolvedCallers` inner-joins `file_rank`
+Supersedes: 2026-12-05 · `repoIntel.getBlastRadius` is half-built (the D1 per-symbol cap and D2 `index_partial` defects are now fixed; the ripgrep fallback D3 remains)
+**What:** `getResolvedCallers` inner-joins `file_rank`. A caller file without a rank row never appears, and neither does a self-reference, so a test of the declaring-file exclusion in `toBlastRadius` must also insert a `file_rank` row for the declaring file. The seeded `acme/payments-api` is now `full`-indexed by the insert-only `seedBlastDemo`. Its `file_rank` rows cover only caller files, so PR #482's "high blast risk" review note is unchanged. **Why it matters:** Without the rank row a self-exclusion test passes vacuously. A `file_rank` row on a PR's changed files changes the review prompt in every it-test. **Where:** `server/src/modules/repo-intel/repository.ts` (`getResolvedCallers`), `server/src/db/seed-blast-demo.ts`, `server/test/blast.it.test.ts`
+
+### 2026-12-05 · `repoIntel.getBlastRadius` is half-built: global cap, no `index_partial`, ripgrep fallback
+**What:** The persistent path (`tryPersistentBlast`) caps callers with `callers.slice(0, MAX_CALLERS_PER_SYMBOL)` over the whole list, not per symbol. It returns `degraded: false` for a `partial` index, so `index_partial` is never reported. With no index or the flag off, it falls back to ripgrep plus clone reads and reports `no_data` instead of `flag_off`. `BFS_DEPTH` is used only by critical paths, not by blast. **Why it matters:** A consumer that must not reparse (Blast Radius, P2) should first gate on `getIndexState().status` being `full` or `partial`, and the per-symbol cap must be fixed in the facade. **Where:** `server/src/modules/repo-intel/service.ts` (`tryPersistentBlast`, `getBlastRadius`), `constants.ts` (`BFS_DEPTH`)
+
 ### 2026-12-05 · Brief integration tests must disable the seeded agents; `forBrief` reads every enabled agent of the workspace
 **What:** `ProjectContextService.forBrief` takes documents from all `agents.enabled = true` rows of the workspace, and `seed()` creates enabled agents. A test that asserts the document set or order (`test/brief.it.test.ts`) therefore runs `update agents set enabled=false` after seeding, and inserts its own agents with explicit `createdAt` (the order key; `id` breaks ties). Also `NODE_ENV=test` never registers the rate-limit plugin, so the POST `config.rateLimit` of `modules/brief/routes.ts` can only be checked by reading the route. **Why it matters:** Without the reset, seeded agents' attachments leak into every prompt assertion. **Where:** `server/test/brief.it.test.ts`, `server/src/modules/project-context/service.ts` (`forBrief`)
 
@@ -61,6 +68,9 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 
 ## Recurring Errors & Fixes
 <!-- Exact error text → root cause → fix. -->
+
+### 2026-12-05 · Fixed: Resync never cleared a `partial` index
+**What:** `resyncRepo` used to run only `runIncremental`, and the incremental pass keeps `'full'` only when the prior status was already full (`clean && state.status === 'full'`). A partial index therefore stayed partial after every Resync, even on a clean pass, and the Blast radius "index is partial" badge's Resync button did nothing. Now `resyncRepo` runs `indexRepo` (a full rebuild) when the prior status is not `full`. To reproduce the badge for a demo, run `update repo_index_state set status='partial'` and then press Resync. **Why it matters:** Any "repair the index" action must go through the full indexer; an incremental pass cannot upgrade the status. **Where:** `server/src/modules/repo-intel/service.ts` (`resyncRepo`), `pipeline/incremental.ts`, `test/repo-intel-resync.test.ts`
 
 ### 2026-11-27 · Fixed: `run-skills.it.test.ts` flake (`run_skills` rows `[]` / "Cannot read properties of undefined (reading 'skills')")
 Supersedes: 2026-11-27 · `run-skills.it.test.ts` failed once… and · `run-skills.it.test.ts` flake recurs (Open Questions)

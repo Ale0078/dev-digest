@@ -57,10 +57,20 @@ class StubGitHub extends MockGitHubClient {
 type Blast = Awaited<ReturnType<RepoIntel['getBlastRadius']>>;
 const BLAST_DATA: Blast = {
   changedSymbols: [{ file: 'src/core.ts', name: 'run', kind: 'function' }],
-  callers: [{ file: 'src/caller.ts', symbol: 'main', viaSymbol: 'run', line: 3 }],
+  callers: [{ file: 'src/caller.ts', symbol: 'main', viaSymbol: 'run', line: 3, rank: 1 }],
   impactedEndpoints: ['GET /x'],
   degraded: true,
-  reason: 'no_data',
+  reason: 'index_partial',
+};
+/** Partial index: `BlastService` reads it (and keeps the result's `degraded` flag). */
+const INDEX_STATE = {
+  status: 'partial',
+  filesIndexed: 1,
+  filesSkipped: 0,
+  durationMs: 0,
+  lastIndexedSha: 'sha1',
+  indexerVersion: 2,
+  updatedAt: new Date(0),
 };
 
 let seq = 0;
@@ -91,6 +101,7 @@ d('PR brief (Testcontainers pg)', () => {
         ...(opts.secrets ? { secrets: new MockSecretsProvider({}) } : {}),
         ...(opts.unconfiguredGithub ? { secrets: new MockSecretsProvider({}) } : { github }),
         repoIntel: {
+          getIndexState: async (repoId: string) => ({ repoId, ...INDEX_STATE }),
           getBlastRadius: async () => {
             if (blast instanceof Error) throw blast;
             return blast;
@@ -382,13 +393,13 @@ d('PR brief (Testcontainers pg)', () => {
     let b = inv(res.json().inputs, 'blast_radius', 'blast')!;
     expect(b).toMatchObject({ status: 'missing', reason: 'Blast radius could not be computed' });
     expect(JSON.stringify(res.json())).not.toContain('INTERNAL_DETAIL');
-    expect(res.json().blast).toBeUndefined();
 
     blast = BLAST_DATA;
     res = await app.inject({ method: 'POST', url: `/pulls/${pr}/brief` });
     b = inv(res.json().inputs, 'blast_radius', 'blast')!;
     expect(b.status).toBe('degraded');
-    expect(res.json().blast.summary).toBe('1 changed symbols · 1 callers in 1 files · 1 endpoints');
+    // The brief stores no blast radius of its own; the Blast radius card reads GET /pulls/:id/blast.
+    expect(res.json().blast).toBeUndefined();
   });
 
   // ---- budget -----------------------------------------------------------------------------

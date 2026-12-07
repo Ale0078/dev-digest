@@ -140,6 +140,15 @@ export interface CommitFilesPayload {
   files: CommitFile[];
 }
 
+/** A merged-or-open PR that touched some of the queried paths (default branch history). */
+export interface PullTouchingFiles {
+  number: number;
+  title: string;
+  mergedAt: string | null;
+  author: string;
+  files: string[];
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -167,6 +176,15 @@ export interface GitHubClient {
     repo: RepoRef,
     n: number,
   ): Promise<{ owner: string; name: string; number: number }[]>;
+  /**
+   * PRs that touched `files` on the default branch (one GraphQL call; paths are
+   * variables). Each PR lists which of the queried files it touched.
+   */
+  listPullsTouchingFiles(
+    repo: RepoRef,
+    files: string[],
+    opts: { commitsPerFile: number },
+  ): Promise<PullTouchingFiles[]>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }

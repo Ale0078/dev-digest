@@ -65,7 +65,7 @@ Each module owns its routes (`modules/<name>/routes.ts`). Grouped by domain:
 flowchart TB
   subgraph Repos_PRs["Repos & PRs"]
     repos["repos<br/>/repos"]
-    pulls["pulls<br/>/pulls/:id · /pulls/:id/comments<br/>/pulls/:id/smart-diff (role-grouped files, no LLM)"]
+    pulls["pulls<br/>/pulls/:id · /pulls/:id/comments<br/>/pulls/:id/smart-diff (role-grouped files, no LLM)<br/>/pulls/:id/blast (symbols → callers → endpoints/crons from the repo-intel index, no LLM)<br/>/pulls/:id/prior-prs (GitHub GraphQL, cached)"]
     polling["polling<br/>/repos/:id/poll"]
   end
   subgraph Review["Review & runs"]

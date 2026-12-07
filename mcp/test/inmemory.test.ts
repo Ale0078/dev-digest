@@ -54,11 +54,13 @@ describe('SDK client <-> createServer (in-memory)', () => {
     expect(progress[1]!.progress).toBeGreaterThan(progress[0]!.progress);
   });
 
-  it('get_blast_radius returns E13 as isError with no API calls', async () => {
+  it('get_blast_radius returns structuredContent.downstream through the SDK', async () => {
     const { client, port } = await connectInMemory();
-    const r = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/payments-api', pr: 1 } });
-    expect(r.isError).toBe(true);
-    expect(textOf(r)).toContain('not implemented yet');
-    expect(port.calls).toEqual([]);
+    const r = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/payments-api', pr: 482 } });
+    expect(r.isError).toBeFalsy();
+    const sc = r.structuredContent as { downstream: { symbol: string }[]; stats: { callers: number } };
+    expect(sc.downstream.map((d) => d.symbol)).toEqual(['rateLimit', 'bucketKey']);
+    expect(sc.stats.callers).toBe(3);
+    expect(port.calls).toContain('getBlast:pr-482');
   });
 });

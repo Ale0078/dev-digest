@@ -87,21 +87,6 @@ const BRIEF: PrBriefRecord = {
     { file: "src/config.ts", line: 12, reason: "live key committed" },
     { file: "src/api/users.ts", line: 46, reason: "N+1 query" },
   ],
-  blast: {
-    changed_symbols: [],
-    downstream: [
-      {
-        symbol: "rateLimit",
-        callers: [
-          { name: "a", file: "src/api/index.ts", line: 23 },
-          { name: "b", file: "src/server.ts", line: 88 },
-        ],
-        endpoints_affected: ["GET /items"],
-        crons_affected: [],
-      },
-    ],
-    summary: "1 changed symbol · 2 callers in 2 files",
-  },
   inputs: [input("pr_title", "used"), input("blast_radius", "degraded", "ripgrep fallback")],
 };
 
@@ -248,33 +233,16 @@ describe("PrBrief: populated layout", () => {
     withBrief();
     renderBrief();
     const summary = screen.getByText(/Adds rate limiting/);
-    const row = screen.getByTestId("brief-row");
-    expect(summary.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const intent = screen.getByText("PR intent");
+    expect(summary.compareDocumentPosition(intent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("AC-49/54: Intent and Blast radius sit side by side; Risk areas are in the Intent column", () => {
+  it("AC-49/54: Risk areas follow the Intent; the brief has no Blast radius block of its own", () => {
     withBrief();
     renderBrief();
-    const row = screen.getByTestId("brief-row");
-    const [left, right] = Array.from(row.children) as HTMLElement[];
-    expect(within(left!).getByText("PR intent")).toBeInTheDocument();
-    expect(within(left!).getByText("Risk areas")).toBeInTheDocument();
-    expect(within(right!).getByText("Blast radius")).toBeInTheDocument();
-    expect(within(left!).queryByText("Blast radius")).toBeNull();
-  });
-
-  it("AC-50: the blast summary and caller file:line entries are shown", () => {
-    withBrief();
-    renderBrief();
-    expect(screen.getByText("1 changed symbol · 2 callers in 2 files")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "src/api/index.ts:23" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "src/server.ts:88" })).toBeInTheDocument();
-  });
-
-  it("AC-51: a missing blast radius says it is unavailable, with the reason", () => {
-    withBrief({ blast: undefined, inputs: [input("blast_radius", "missing", "repo not indexed")] });
-    renderBrief();
-    expect(screen.getByText("Blast radius unavailable: repo not indexed")).toBeInTheDocument();
+    const intent = screen.getByText("PR intent");
+    expect(intent.compareDocumentPosition(screen.getByText("Risk areas")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Blast radius")).toBeNull();
   });
 
   it("AC-52: a notice above the summary names each missing input", () => {

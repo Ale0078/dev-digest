@@ -25,3 +25,40 @@ export const ReviewOutSchema = z.object({
   findings: z.array(FindingOutSchema),
   omitted: z.number().int().describe('Findings that matched but are not shown (limit or size cap).'),
 });
+
+/** outputSchema for get_blast_radius; must match `domain/blast.ts` `BlastOut`. */
+export const BlastOutSchema = z.object({
+  repo: z.string(),
+  pr: z.number().int(),
+  summary: z.string(),
+  stats: z.object({
+    symbols: z.number().int(),
+    callers: z.number().int(),
+    endpoints: z.number().int(),
+    crons: z.number().int(),
+  }),
+  degraded: z.boolean(),
+  reason: z.enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']).nullable(),
+  indexed_sha: z.string().nullable().describe('Index commit the caller line numbers belong to.'),
+  changed_symbols: z.array(z.object({ name: z.string(), file: z.string(), kind: z.string() })),
+  downstream: z
+    .array(
+      z.object({
+        symbol: z.string(),
+        callers: z.array(
+          z.object({
+            name: z.string(),
+            file: z.string(),
+            line: z.number().int(),
+            endpoints: z.array(z.string()),
+            crons: z.array(z.string()),
+          }),
+        ),
+        endpoints_affected: z.array(z.string()),
+        crons_affected: z.array(z.string()),
+      }),
+    )
+    .describe('Changed symbols that have callers, highest file rank first.'),
+  omitted: z.number().int().describe('Symbols with callers that are not shown (size cap).'),
+  hint: z.string().optional(),
+});

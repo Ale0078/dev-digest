@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import type { BlastRadius } from '@devdigest/shared';
 import {
+  blastFacts,
   blastStatus,
-  blastToContract,
   buildInventory,
   hunkRanges,
   isStale,
@@ -29,31 +30,36 @@ describe('hunkRanges', () => {
   });
 });
 
-const res = {
-  changedSymbols: [
+const caller = (name: string, file: string, line: number) => ({ name, file, line, endpoints: [], crons: [] });
+const res: BlastRadius = {
+  changed_symbols: [
     { file: 'src/a.ts', name: 'a', kind: 'function' },
     { file: 'src/b.ts', name: 'b', kind: 'function' },
   ],
-  callers: [
-    { file: 'src/c.ts', symbol: 'c', viaSymbol: 'a', line: 3 },
-    { file: 'src/c.ts', symbol: 'd', viaSymbol: 'a', line: 9 },
-    { file: 'src/e.ts', symbol: 'e', viaSymbol: 'a', line: 1 },
+  downstream: [
+    {
+      symbol: 'a',
+      callers: [caller('c', 'src/c.ts', 3), caller('d', 'src/c.ts', 9), caller('e', 'src/e.ts', 1)],
+      endpoints_affected: ['GET /x'],
+      crons_affected: [],
+    },
   ],
-  impactedEndpoints: ['GET /x'],
+  summary: '2 changed symbols · 3 callers · 1 endpoint · 0 crons',
+  stats: { symbols: 2, callers: 3, endpoints: 1, crons: 0 },
+  degraded: false,
+  reason: null,
+  indexed_sha: 'sha1',
+  limits: { max_callers_per_symbol: 20, bfs_depth: 2 },
 };
 
-describe('blastToContract / blastStatus', () => {
-  it('builds the summary in code and maps callers', () => {
-    const v = blastToContract(res);
-    expect(v.blast.summary).toBe('2 changed symbols · 3 callers in 2 files · 1 endpoints');
-    expect(v.files).toEqual(['src/c.ts', 'src/e.ts']);
-    expect(v.blast.downstream).toHaveLength(1);
-    expect(v.blast.downstream[0]!.callers[0]).toEqual({ name: 'c', file: 'src/c.ts', line: 3 });
+describe('blastFacts / blastStatus', () => {
+  it('passes the blast summary through and lists distinct caller files', () => {
+    expect(blastFacts(res)).toEqual({ summary: res.summary, files: ['src/c.ts', 'src/e.ts'] });
   });
   it('status: throw / no symbols → missing; degraded with data → degraded; else used', () => {
     expect(blastStatus(null).status).toBe('missing');
-    expect(blastStatus({ ...res, changedSymbols: [], callers: [] }).status).toBe('missing');
-    expect(blastStatus({ ...res, degraded: true, reason: 'no_data' }).status).toBe('degraded');
+    expect(blastStatus({ ...res, changed_symbols: [], downstream: [] }).status).toBe('missing');
+    expect(blastStatus({ ...res, degraded: true, reason: 'index_partial' }).status).toBe('degraded');
     expect(blastStatus(res).status).toBe('used');
   });
 });

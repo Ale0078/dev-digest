@@ -57,10 +57,10 @@ describe('tool surface (AC1-AC4)', () => {
     expect(SRC.some((f) => read(f).includes('alwaysLoad'))).toBe(false);
   });
 
-  it('outputSchema only on run_agent_on_pr and get_findings (C14)', async () => {
+  it('outputSchema only on get_blast_radius, get_findings and run_agent_on_pr (C14, updated for blast)', async () => {
     const { client } = await connectInMemory();
     const withOut = (await client.listTools()).tools.filter((t) => t.outputSchema).map((t) => t.name).sort();
-    expect(withOut).toEqual(['get_findings', 'run_agent_on_pr']);
+    expect(withOut).toEqual(['get_blast_radius', 'get_findings', 'run_agent_on_pr']);
   });
 
   it('server name is devdigest_mcp (D6)', async () => {

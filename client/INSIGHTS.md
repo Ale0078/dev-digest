@@ -43,6 +43,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
 
+### 2026-12-05 · `@devdigest/ui` gaps: no `ChevronUp`, no `MonoLink` `title`, no `--bg` token
+**What:** `ChevronUp` is not an `IconName`, so use `Icon.ChevronDown` with `transform: rotate(180deg)`. `MonoLink` takes no `title` prop and `src/vendor/**` is off limits, so wrap the link in a `<span title>`. Background tokens are `--bg-primary` / `--bg-surface` / `--bg-hover` / `--bg-elevated`; `var(--bg)` does not exist and silently renders transparent. **Why it matters:** Plans written from a design screenshot name these, and typecheck catches only the icon. **Where:** `client/src/vendor/ui/icons.tsx`, `client/src/vendor/ui/styles.css`, `BlastRadiusCard/{PriorPrs,BlastTree}.tsx`
+
 ### 2026-12-05 · `vitest run` with a path under `[repoId]/[number]` finds no files; filter by name instead
 **What:** Passing `src/app/repos/\[repoId\]/pulls/...` (or the unescaped path) to `vitest run` prints `No test files found`, because vitest treats the filter as a regex and the Next dynamic-segment brackets are character classes. `pnpm exec vitest run PrBrief` (a substring of the file name) works. Tests that need `scrollIntoView` (jsdom has none) assign `Element.prototype.scrollIntoView` in `beforeAll`, recording `this` to assert which element was scrolled. **Why it matters:** Every test under the PR detail route hits the bracket problem. **Where:** `client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/DiffTab.test.tsx`
 
