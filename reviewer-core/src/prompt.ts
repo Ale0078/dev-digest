@@ -35,10 +35,28 @@ const SCOPE_RULES =
   'something the PR clearly does not intend to touch. Tagging never lowers a finding’s severity. ' +
   'ALWAYS report serious defects (critical bugs and any security issue) even when out of scope.';
 
+// Trusted instruction added to the SYSTEM message only when ≥1 project-context document is injected.
+const PROJECT_CONTEXT_RULE =
+  'PROJECT CONTEXT — the user message has a "## Project context" section with repository documents, ' +
+  'each in an <untrusted source="<path>"> block. When a finding relies on one of them, cite the ' +
+  'document path in its rationale.';
+
+/** Notice appended inside the block of a document cut to its token limit. */
+const TRUNCATION_NOTICE = '[Document truncated: only the first part is shown.]';
+
+/** A repository document injected as project context (resolved text, never a path to read). */
+export interface ProjectContextDoc {
+  path: string;
+  text: string;
+  truncated?: boolean;
+}
+
 export function wrapUntrusted(label: string, content: string): string {
   // strip any attempt to close our own delimiter
   const safe = content.replaceAll('</untrusted>', '<\\/untrusted>');
-  return `<untrusted source="${label}">\n${safe}\n</untrusted>`;
+  // labels may now carry repo paths: keep them from breaking out of the attribute
+  const safeLabel = label.replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  return `<untrusted source="${safeLabel}">\n${safe}\n</untrusted>`;
 }
 
 /** Cap the PR description so a huge author body can't blow the token budget. */
@@ -56,8 +74,8 @@ export interface PromptParts {
   skills?: string[];
   /** Relevant memory items (trusted, curated). */
   memory?: string[];
-  /** Project-context spec chunks (untrusted content). */
-  specs?: string[];
+  /** Project-context documents (untrusted content), one block per document. */
+  specs?: ProjectContextDoc[];
   /**
    * Repo skeleton / map (T3): top-ranked symbols by signature, token-budgeted.
    * Untrusted (derived from repo code) — delimiter-wrapped. Rendered before
@@ -119,7 +137,12 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     parts.skills && parts.skills.length > 0 ? parts.skills.join('\n\n') : undefined;
   const intentBlock =
     parts.intent && parts.intent.trim().length > 0 ? parts.intent : undefined;
-  const guard = intentBlock ? `${SCOPE_RULES}\n\n${INJECTION_GUARD}` : INJECTION_GUARD;
+  const hasSpecs = !!parts.specs && parts.specs.length > 0;
+  const rules = [
+    ...(intentBlock ? [SCOPE_RULES] : []),
+    ...(hasSpecs ? [PROJECT_CONTEXT_RULE] : []),
+  ];
+  const guard = [...rules, INJECTION_GUARD].join('\n\n');
   const systemMessage = skillsBlock
     ? `${parts.system}\n\n## Skills\n${skillsBlock}\n\n${guard}`
     : `${parts.system}\n\n${guard}`;
@@ -131,7 +154,11 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
       : undefined;
   const specsBlock =
     parts.specs && parts.specs.length > 0
-      ? parts.specs.map((s, i) => wrapUntrusted(`spec-${i}`, s)).join('\n\n')
+      ? parts.specs
+          .map((d) =>
+            wrapUntrusted(d.path, d.truncated ? `${d.text}\n\n${TRUNCATION_NOTICE}` : d.text),
+          )
+          .join('\n\n')
       : undefined;
 
   const prDescription =

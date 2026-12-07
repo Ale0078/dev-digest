@@ -33,6 +33,10 @@ feeding it — `skills` (M2), `memory` (M7), `specs` (M5), `callers` — plus a
 `reduce()`/map-reduce path and a `toReview()` CI payload helper used from M6.
 In the starter the server passes only the diff, system prompt, and repo map; the
 extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
+`specs` takes `ProjectContextDoc[]` (`{ path, text, truncated? }`, text already
+resolved by the caller): one `## Project context` section, one `<untrusted source="<path>">`
+block per document (path escaped), and a trusted rule in the system message asking the
+model to cite the document path in a finding's rationale. No documents → identical prompt.
 
 ## Public API
 

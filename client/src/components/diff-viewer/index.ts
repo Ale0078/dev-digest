@@ -3,4 +3,5 @@
    DiffCommentApi / DiffFindingApi / DiffGroup contracts. */
 export { DiffViewer } from "./DiffViewer";
 export type { DiffCommentApi } from "./comments";
-export type { DiffFindingApi, DiffGroup } from "./findings";
+export type { DiffFindingApi, DiffGroup, DiffFocus } from "./findings";
+export { parsePatch } from "./helpers";

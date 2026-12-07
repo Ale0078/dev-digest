@@ -20,5 +20,60 @@
     "loadError": "Couldn’t load spec",
     "save": "Save",
     "saving": "Saving…"
+  },
+  "page": {
+    "crumbWorkspace": "Workspace",
+    "crumbContext": "Project Context",
+    "subtitle": "Markdown documents agents can read as project rules. Attach them to an agent or a skill on its Context tab.",
+    "searchPlaceholder": "Search documents…",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "roots": "Search roots (read-only)",
+    "notCloned": {
+      "title": "Repository not cloned yet",
+      "body": "This repository has not been cloned yet. Sync it first, then refresh this page."
+    },
+    "noDocs": {
+      "title": "No documents found",
+      "body": "No Markdown document matches the search roots: {roots}"
+    },
+    "noMatch": "No documents match “{query}”.",
+    "truncated": "Only the first 2,000 documents are listed.",
+    "footer": "Indexed: {files} files · {tokens} tokens total · last {time}",
+    "usedBy": "Used by {count, plural, one {# agent} other {# agents}}",
+    "selectHint": "Select a document to preview it.",
+    "previewLoading": "Loading document…",
+    "previewError": "Couldn’t load the document",
+    "tokens": "{count} tokens"
+  },
+  "type": {
+    "specs": "specs",
+    "docs": "docs",
+    "insights": "insights"
+  },
+  "attach": {
+    "filter": "Filter documents…",
+    "noMatch": "No documents match the filter.",
+    "noRepo": "Select a repository to browse documents.",
+    "empty": "No documents to attach.",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "attach": "Attach {path}",
+    "preview": "Preview",
+    "previewLabel": "Preview {path}",
+    "remove": "Remove",
+    "removeLabel": "Remove {path}",
+    "notReadable": "not readable",
+    "missing": "missing",
+    "truncated": "Truncated to {max} tokens",
+    "tokens": "{count} tok",
+    "loadError": "Couldn’t load specs",
+    "retry": "Retry"
+  },
+  "drawer": {
+    "tokens": "{count} tokens",
+    "loading": "Loading document…",
+    "error": "Couldn’t load the document",
+    "close": "Close"
   }
 }

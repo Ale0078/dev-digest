@@ -6,6 +6,7 @@ import type { Skill } from "@devdigest/shared";
 import skills from "../../messages/en/skills.json";
 import agents from "../../messages/en/agents.json";
 import runs from "../../messages/en/runs.json";
+import context from "../../messages/en/context.json";
 import { ToastProvider } from "../lib/toast";
 
 export function makeSkill(over: Partial<Skill> = {}): Skill {
@@ -29,7 +30,7 @@ export function makeSkill(over: Partial<Skill> = {}): Skill {
 
 function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <NextIntlClientProvider locale="en" messages={{ skills, agents, runs }}>
+    <NextIntlClientProvider locale="en" messages={{ skills, agents, runs, context }}>
       <ToastProvider>{children}</ToastProvider>
     </NextIntlClientProvider>
   );

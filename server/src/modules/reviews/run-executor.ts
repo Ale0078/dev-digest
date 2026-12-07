@@ -13,6 +13,7 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
+import { formatContextLog } from '../project-context/helpers.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -250,6 +251,21 @@ export class ReviewRunExecutor {
         );
       }
 
+      // M5 — project-context documents (agent's, then its effective skills'), read fresh from
+      // the PR repo's clone. Independent of the repo-intel toggle. None → `specs` is omitted
+      // and the prompt is unchanged. Resolved once here, so a save mid-run cannot alter it.
+      const projectContext = await this.container.projectContextService.forRun({
+        agentId: agent.id,
+        skills,
+        clonePath: repo.clonePath,
+      });
+      const contextTokens = projectContext.read.reduce((n, d) => n + d.tokens, 0);
+      if (projectContext.attachedCount > 0) {
+        runLog.info(
+          formatContextLog(projectContext.docs.length, contextTokens, projectContext.skipped),
+        );
+      }
+
       // M3 — tokens of the intent block per prompt (× chunks in map-reduce on the client).
       const intentTokens = intent ? this.container.tokenizer.count(intent.block) : null;
 
@@ -273,6 +289,8 @@ export class ReviewRunExecutor {
         ...(repoMap ? { repoMap } : {}),
         // M2 — rendered skill blocks, same omit-when-empty contract.
         ...(skillBlocks.length > 0 ? { skills: skillBlocks } : {}),
+        // M5 — project-context documents, same omit-when-empty contract.
+        ...(projectContext.docs.length > 0 ? { specs: projectContext.docs } : {}),
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
@@ -375,7 +393,12 @@ export class ReviewRunExecutor {
           findings: findingRows.length,
           grounding,
         },
-        prompt_assembly: { ...outcome.assembly, skills_tokens: skillsTokens, intent_tokens: intentTokens },
+        prompt_assembly: {
+          ...outcome.assembly,
+          skills_tokens: skillsTokens,
+          intent_tokens: intentTokens,
+          specs_tokens: outcome.assembly.specs ? slotTokens(outcome.assembly.specs) : null,
+        },
         tool_calls: outcome.chunks.map((c) => ({
           tool: 'review_file',
           args: c.label,
@@ -384,7 +407,9 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: projectContext.read.map((d) => d.path),
+        specs_tokens: projectContext.attachedCount > 0 ? projectContext.read : null,
+        specs_skipped: projectContext.attachedCount > 0 ? projectContext.skipped : null,
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -539,12 +564,15 @@ export class ReviewRunExecutor {
         intent_tokens: null,
         memory: null,
         specs: null,
+        specs_tokens: null,
         user: '',
       },
       tool_calls: [],
       raw_output: '',
       memory_pulled: [],
       specs_read: [],
+      specs_tokens: null,
+      specs_skipped: null,
       log: this.container.runBus.buffer(runId).map((e) => ({ t: e.t, kind: e.kind, msg: e.msg })),
     };
   }

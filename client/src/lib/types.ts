@@ -29,10 +29,16 @@ export type {
   PrStatus,
   SpecFile,
   IndexStatus,
+  ContextDocType,
+  ContextFileList,
+  ContextFileText,
+  AgentContext,
+  SkillContext,
 } from "@devdigest/shared";
 
 export type { Review, Finding, Severity, Verdict } from "@devdigest/shared";
 export type { PrBrief, SmartDiff } from "@devdigest/shared";
+export type { PrBriefRecord, PrBriefResponse, BriefInput, ReviewFocusItem } from "@devdigest/shared";
 
 /** UI-only view model for a PR list row (derives display fields from PrMeta). */
 export interface PrRowView {

@@ -183,6 +183,8 @@ export function useSetAgentSkills() {
       api.post<AgentSkillLink[]>(`/agents/${agentId}/skills`, { items }),
     onSuccess: (data, { agentId }) => {
       qc.setQueryData(["agent-skills", agentId], data);
+      // Inherited project-context documents follow the agent's effective skills.
+      qc.invalidateQueries({ queryKey: ["agent-context", agentId] });
       // agent_count on skill cards / stats "used by" change with link state.
       qc.invalidateQueries({ queryKey: ["skills"] });
       qc.invalidateQueries({ queryKey: ["skill-stats"] });

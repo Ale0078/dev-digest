@@ -18,8 +18,11 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [typescript-expert](typescript-expert/SKILL.md) | Full-stack | Type-level programming, performance, tooling, migrations |
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
+| [spec-authoring](spec-authoring/SKILL.md) | Shared | Feature specs (SPEC-NN): template, EARS acceptance criteria with verification methods, traceability, design and corner-case checklists, untrusted inputs (OWASP LLM), linter |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Read per-module `INSIGHTS.md` at task start; append only substantive new lessons at task end |
+| [implement](implement/SKILL.md) | Shared | User-run `/implement <plan>`: implementer waves, one integration run, plan-verifier ∥ architecture-reviewer ∥ code-review, a ≤ 3-round review → fix loop (plan amendments, delta re-verification), run log |
 | [pr-self-review](pr-self-review/SKILL.md) | Shared | Pre-PR self review: typecheck + related tests, routes changed files to the matching skills + a correctness reviewer (parallel, cached), blocks `gh pr create`/`merge` on any unwaived critical (hook gate) |
+| [retro](retro/SKILL.md) | Shared | User-run `/retro [deep]`: retrospective of a multi-agent workflow in this session (tokens, agents, order, parallelism, per-agent hard/easy/duplicated/missed, proposals); chat + append-only `docs/retro/ledger.md`. Manual only |
 
 ## What Are Skills?
 

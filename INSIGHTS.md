@@ -12,6 +12,9 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-07 · One blast radius: the PR Brief reads `BlastService`, and stores and shows no blast of its own
+**What:** h-4 (Blast Radius) and h-5 (SPEC-02 PR Brief) each built a blast radius. h-5 had `brief/helpers.ts` `blastToContract`, which called `repoIntel.getBlastRadius` directly, plus `PrBrief.blast` and a `BlastBlock` UI. h-4 had `modules/blast` `BlastService`, which gates on the index state, then `GET /pulls/:id/blast` and `BlastRadiusCard`. The merge on `homeworks/h-4` kept only h-4's. `BriefDeps.blast` is now `(workspaceId, prId) => blastService.get(...)`, and `blastFacts` passes only `summary` plus distinct caller files to the prompt and grounding. `PrBrief.blast`, `BlastBlock` and its i18n keys are gone. Old stored briefs that still carry a `blast` key parse fine, because zod strips unknown keys. The textual merge had no conflict in `contracts/brief.ts`; the clash showed up only in typecheck (h-4 made `BlastRadius` stricter). **Why it matters:** A change to blast radius now goes through `modules/blast` only. SPEC-02 AC-50/51 (a Blast radius block inside the brief) are superseded by this decision. After merging branches that both touch `vendor/shared`, typecheck every package before you call the merge resolved. **Where:** `server/src/modules/brief/{service,helpers,types}.ts`, `server/src/platform/container.ts` (`briefService`), `client/.../PrBrief/PrBrief.tsx`, `specs/SPEC-02-pr-brief.md`
+
 ### 2026-12-05 · A new top-level package must be added to the pr-self-review routing table
 **What:** `.claude/skills/pr-self-review/references/routing.md` lists modules and path globs explicitly: `security`/`typescript-expert` globs and the "Module rules in every brief" list. A new package (`mcp/` in M4) matches only the built-in `correctness` lens and generic content triggers until it is added, so reviewer briefs miss its `CLAUDE.md` rules. M4 added `mcp/src/**` + `.mcp.json` to `security`, `mcp/src/**` to `typescript-expert`, and `mcp/CLAUDE.md` to the brief rules. The `implementer` cannot do this (it is barred from `.claude/**`), so the main session must. **Why it matters:** Put a "routing.md update (main session)" step into any plan that creates a package. **Where:** `.claude/skills/pr-self-review/references/routing.md`
 
@@ -43,6 +46,12 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
 
+### 2026-12-05 · A stopped subagent leaves half-done edits, and new uncommitted files have no git baseline to revert to
+**What:** When a background `implementer` was stopped halfway through the SPEC-02 "remove blast" change, it had already rewritten `reviewer-core/src/brief.ts` and its test. The server stopped typechecking. Both files were untracked (no commit yet), so `git checkout` could not restore them. They were rebuilt exactly from the agent transcripts in `tasks/<agentId>.output` (JSONL). The originals came from the `sed -n` read output of the stopped agent and the heredoc `Write` of the agent that created them. The rebuild was checked by re-applying the stopped agent's edit script and diffing the result with the current file. **Why it matters:** Before stopping an agent, or before a scope change on uncommitted work, expect a mixed tree; run every package's typecheck right after the stop. Asking the user to commit stream results between waves gives a cheap revert point. Note that the `.output` transcripts live only for the session. **Where:** `/private/tmp/claude-*/<project>/<session>/tasks/*.output`
+
+### 2026-12-05 · Passing test runs are cheap; an implementer's tokens go to the context it reads and to failure output
+**What:** Measured on 2026-12-05: `cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'` prints 34 lines / 1.5 KB (239 tests, 2.5 s), and `cd client && pnpm test` prints 98 lines / 5.9 KB (131 tests, 7.5 s). `--reporter=dot` barely changes this. Meanwhile, the implementer's mandatory reading for a full-stack step is about 55 KB: root + server + client `INSIGHTS.md` (16 + 11 + 12 KB), `TESTING.md`, and the `CLAUDE.md` files. On top of that come the full `SKILL.md` files that routing assigns, about 100 KB for a full-stack feature (e.g. `react-testing-library` 19 KB, `frontend-ui-architecture` 16 KB, `typescript-expert` 15 KB, `security` 14 KB). **Why it matters:** To cut implementer cost, trim what it loads (the plan already copies the per-step skill rules) and keep failure output short. Reporter flags on green runs save almost nothing. **Where:** `.claude/agents/implementer.md` (Procedure 1, 2.1, 3), `.claude/skills/pr-self-review/scripts/checks.mjs` (writes a full log and returns a 40-line `tail`)
+
 ### 2026-11-27 · Agents added to `.claude/agents/` mid-session are not callable until the session restarts
 **What:** In this session neither `researcher` (staged earlier) nor the new `planner` showed up as Agent tool types: `Agent type 'planner' not found`. The workaround was `general-purpose` with a brief saying "act as the agent in `.claude/agents/<name>.md`". **Why it matters:** Live smoke tests of a new agent need a fresh session. Don't take a missing agent type as a broken frontmatter until you have restarted. **Where:** `.claude/agents/`
 
@@ -60,6 +69,18 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 
 ## Open Questions
 <!-- Unresolved or unverified — not yet safe to act on. -->
+
+### 2026-12-05 · Subagents CAN spawn subagents by default; `Agent(type)` is ignored in subagent definitions
+**Supersedes:** 2026-11-27 · Subagent permission semantics from the docs, not yet verified here
+**What:** According to code.claude.com/docs/en/sub-agents (read by `researcher` on 2026-12-05, docs only, not tested by running anything):
+- a subagent can spawn subagents up to three levels below the main conversation; `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` turns that off;
+- the only way to block it is to leave `Agent` out of `tools`. The `Agent(type)` allowlist works only for `claude --agent` main-thread agents and is ignored in subagent files;
+- frontmatter `hooks:` is supported (`PreToolUse`, `PostToolUse`, `Stop`), but it runs only after the workspace trust dialog has been accepted;
+- `skills:` only preloads; the `Skill` tool can still load others;
+- `memory:` adds Read/Write/Edit;
+- the parent's mode overrides `permissionMode` for `bypassPermissions`, `acceptEdits` and auto mode. `plan` mode is NOT in the docs' list, contrary to the older entry.
+
+**Why it matters:** `spec-creator` has `Agent` so that it can start `researcher` runs. Only its prompt keeps it to `researcher`, so it could in principle start `implementer`. If that matters, add a `PreToolUse` hook on `Agent` to its frontmatter. The older entry's **Where** points to `planner.md`, which is now `implementation-planner.md`. **Where:** `.claude/agents/spec-creator.md`, `.claude/agents/README.md` (the nesting note under Catalog)
 
 ### 2026-12-04 · MCP TS SDK v2 needs zod ^4.2, and the repo is on zod 3.25
 **What:** Per the `researcher` report (GitHub API, not installed here): `@modelcontextprotocol/server` 2.x (v2 on `main`) depends on `zod ^4.2.0`, and its docs import `zod/v4`. `server/package.json` pins `zod ^3.25.76`, and the `@devdigest/shared` contracts are written in zod 3. It is unverified whether SDK v2 `registerTool` accepts schemas built from zod 3.25's `zod/v4` subpath, and what zod range SDK 1.x (`@modelcontextprotocol/sdk`) uses. **Why it matters:** For M4 `devdigest-mcp`, choose the SDK line and the zod strategy before planning. Don't pass `@devdigest/shared` schemas as tool `inputSchema` without checking this first. **Where:** `server/package.json`, `server/src/vendor/shared`, README roadmap M4

@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { ConfigError } from './errors.js';
 import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
 
@@ -12,6 +13,28 @@ import { join, isAbsolute, resolve } from 'node:path';
  * that reads process.env directly (see adapters/secrets/local.ts). Listing them
  * here would be dead config that never reaches AppConfig.
  */
+const DEFAULT_CONTEXT_ROOTS = '**/{specs,docs,insights}/**/*.md';
+
+/**
+ * Parse `PROJECT_CONTEXT_ROOTS`. Fails fast at startup (naming the variable) for an empty
+ * pattern, an absolute path, or a `..` segment, so a bad root can never reach the filesystem.
+ */
+export function parseSearchRoots(raw: string): string[] {
+  const patterns = raw.split(';').map((p) => p.trim());
+  for (const p of patterns) {
+    if (p.length === 0) {
+      throw new ConfigError('PROJECT_CONTEXT_ROOTS must not hold an empty pattern');
+    }
+    if (p.startsWith('/') || p.startsWith('\\') || /^[A-Za-z]:/.test(p)) {
+      throw new ConfigError('PROJECT_CONTEXT_ROOTS patterns must be repo-relative, not absolute');
+    }
+    if (p.split(/[\\/]/).includes('..')) {
+      throw new ConfigError('PROJECT_CONTEXT_ROOTS patterns must not contain a .. segment');
+    }
+  }
+  return patterns;
+}
+
 const EnvSchema = z.object({
   DATABASE_URL: z
     .string()
@@ -29,6 +52,9 @@ const EnvSchema = z.object({
   // Intent layer: fetch external links found in a PR body (SSRF-guarded). Default ON — set
   // INTENT_LINK_FETCH=false to never make outbound requests for them.
   INTENT_LINK_FETCH: z.string().optional(),
+  // Project Context (M5): `;`-separated glob patterns (repo-relative) that select the
+  // Markdown documents agents may attach. `;` because the default pattern holds commas.
+  PROJECT_CONTEXT_ROOTS: z.string().default(DEFAULT_CONTEXT_ROOTS),
   API_PORT: z.coerce.number().int().default(3001),
   // S2 (security hardening) — the API has no authentication, so it
   // binds to loopback by default. Binding anything wider (e.g. 0.0.0.0 inside
@@ -80,6 +106,8 @@ export type AppConfig = {
   repoIntelEnabled: boolean;
   /** Whether the intent layer may fetch external links from a PR body. Default true. */
   intentLinkFetch: boolean;
+  /** Glob patterns (repo-relative) selecting attachable project-context documents. */
+  contextSearchRoots: string[];
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -110,5 +138,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
     intentLinkFetch: parsed.INTENT_LINK_FETCH !== 'false',
+    contextSearchRoots: parseSearchRoots(parsed.PROJECT_CONTEXT_ROOTS),
   };
 }

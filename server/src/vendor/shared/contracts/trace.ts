@@ -45,6 +45,8 @@ export const PromptAssembly = z.object({
   skills_tokens: z.number().int().nullish(),
   memory: z.string().nullish(),
   specs: z.string().nullish(),
+  /** Tokens of the project-context block; absent in older traces. */
+  specs_tokens: z.number().int().nullish(),
   /** Callers-of-changed-symbols digest (T1.3); null when absent. */
   callers: z.string().nullish(),
   /** Repo skeleton / map (T3); null when absent. Enables per-slot token
@@ -107,6 +109,17 @@ export const RunTrace = z.object({
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
   specs_read: z.array(z.string()),
+  /** Tokens per injected project-context document; absent in older traces. */
+  specs_tokens: z.array(z.object({ path: z.string(), tokens: z.number().int() })).nullish(),
+  /** Attached documents that were not injected, with the reason. */
+  specs_skipped: z
+    .array(
+      z.object({
+        path: z.string(),
+        reason: z.enum(['missing', 'not_readable', 'not_cloned', 'truncated', 'over_limit']),
+      }),
+    )
+    .nullish(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

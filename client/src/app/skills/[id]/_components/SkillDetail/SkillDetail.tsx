@@ -24,6 +24,7 @@ import { ConfirmDialog } from "../../../_components/ConfirmDialog";
 import { PreviewTab } from "./_components/PreviewTab";
 import { StatsTab } from "./_components/StatsTab";
 import { VersionsTab } from "./_components/VersionsTab";
+import { ContextTab } from "./_components/ContextTab";
 import { DETAIL_TABS, type DetailTab } from "./constants";
 import { s } from "./styles";
 
@@ -113,6 +114,7 @@ export function SkillDetail({ skill, tab, onTab }: { skill: Skill; tab: DetailTa
         {tab === "preview" && <PreviewTab draft={draft} />}
         {tab === "stats" && <StatsTab skillId={skill.id} />}
         {tab === "versions" && <VersionsTab skill={skill} />}
+        {tab === "context" && <ContextTab skill={skill} />}
       </div>
 
       {confirmDelete && (

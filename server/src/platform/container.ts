@@ -32,7 +32,7 @@ import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
 import { SafeLinkFetcher } from '../adapters/http/safe-fetch.js';
-import { readContainedFile } from './contained-read.js';
+import { readContainedFile, readContainedText } from './contained-read.js';
 import { IntentRepository } from '../modules/intent/repository.js';
 import { IntentService } from '../modules/intent/service.js';
 import type { LinkFetcher } from '../modules/intent/types.js';
@@ -41,6 +41,11 @@ import { SmartDiffService } from '../modules/smart-diff/service.js';
 import { BlastRepository } from '../modules/blast/repository.js';
 import { BlastService, PriorPrsService } from '../modules/blast/service.js';
 import { BFS_DEPTH, MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
+import { ProjectContextRepository } from '../modules/project-context/repository.js';
+import { ProjectContextService } from '../modules/project-context/service.js';
+import { scanCloneDocs } from '../adapters/clone-docs/index.js';
+import { BriefRepository } from '../modules/brief/repository.js';
+import { BriefService } from '../modules/brief/service.js';
 import { loadDiff } from '../modules/reviews/diff-loader.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 
@@ -98,6 +103,8 @@ export class Container {
   private _smartDiffService?: SmartDiffService;
   private _blastService?: BlastService;
   private _priorPrsService?: PriorPrsService;
+  private _projectContextService?: ProjectContextService;
+  private _briefService?: BriefService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -218,6 +225,41 @@ export class Container {
       now: Date.now,
     });
     return this._priorPrsService;
+  }
+
+  /** Project Context (M5): clone documents, agent/skill attachments, per-run injection. */
+  get projectContextService(): ProjectContextService {
+    this._projectContextService ??= new ProjectContextService({
+      store: new ProjectContextRepository(this.db),
+      scan: scanCloneDocs,
+      readText: readContainedText,
+      skills: this.agentsRepo,
+      tokens: this.tokenizer,
+      roots: this.config.contextSearchRoots,
+    });
+    return this._projectContextService;
+  }
+
+  /** PR brief (SPEC-02): one `risk_brief` call over facts gathered by code, grounded, stored per PR. */
+  get briefService(): BriefService {
+    this._briefService ??= new BriefService({
+      store: new BriefRepository(this.db),
+      intent: async (workspaceId, prId) => (await this.intentService.get(workspaceId, prId)).intent,
+      linkedIssues: (workspaceId, prId) => this.intentService.linkedIssues(workspaceId, prId),
+      blast: (workspaceId, prId) => this.blastService.get(workspaceId, prId),
+      projectDocs: (input) => this.projectContextService.forBrief(input),
+      resolveModel: async (workspaceId) => {
+        const choice = await resolveFeatureModel(this, workspaceId, 'risk_brief');
+        return {
+          provider: choice.provider,
+          model: choice.model,
+          llm: () => this.llm(choice.provider),
+        };
+      },
+      tokenizer: this.tokenizer,
+      now: Date.now,
+    });
+    return this._briefService;
   }
 
   /**

@@ -51,3 +51,10 @@ export class ConfigError extends AppError {
     super('config_error', message, 500, details);
   }
 }
+
+/** The repo has no clone on disk, so its documents cannot be listed (HTTP 409). */
+export class RepoNotClonedError extends AppError {
+  constructor(message = 'Repository has not been cloned yet', details?: unknown) {
+    super('REPO_NOT_CLONED', message, 409, details);
+  }
+}

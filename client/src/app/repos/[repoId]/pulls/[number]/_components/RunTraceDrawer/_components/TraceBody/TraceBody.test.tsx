@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
@@ -58,5 +58,43 @@ describe("TraceBody · Skills block meta", () => {
     renderTrace(BASE);
     expect(screen.getByText("Skills (dynamic)")).toBeInTheDocument();
     expect(screen.queryByTestId("skills-meta")).not.toBeInTheDocument();
+  });
+});
+
+describe("TraceBody · Project context", () => {
+  it("lists each injected document with its tokens, and '—' for a trace without counts", () => {
+    renderTrace({ ...BASE, specs_read: ["specs/a.md", "docs/b.md"], specs_tokens: [{ path: "specs/a.md", tokens: 120 }] });
+    expect(screen.getByText("specs/a.md").parentElement).toHaveTextContent("120 tok");
+    expect(screen.getByText("docs/b.md").parentElement).toHaveTextContent("—");
+  });
+
+  it("renders an old trace (no specs_tokens / specs_skipped) with '—' per document and no skipped row", () => {
+    renderTrace({ ...BASE, specs_read: ["specs/old.md"] });
+    expect(screen.getByText("specs/old.md").parentElement).toHaveTextContent("—");
+    expect(screen.queryByText("Specs skipped")).not.toBeInTheDocument();
+  });
+
+  it("shows skipped documents with their reason", () => {
+    renderTrace({
+      ...BASE,
+      specs_skipped: [
+        { path: "specs/gone.md", reason: "missing" },
+        { path: "docs/big.md", reason: "over_limit" },
+      ],
+    });
+    expect(screen.getByText("Specs skipped")).toBeInTheDocument();
+    expect(screen.getByText("specs/gone.md").parentElement).toHaveTextContent("missing");
+    expect(screen.getByText("docs/big.md").parentElement).toHaveTextContent("over the token limit");
+  });
+
+  it("labels the block, shows its token meta and copies the full text", () => {
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderTrace({ ...BASE, prompt_assembly: { ...BASE.prompt_assembly, specs: "## Project context\n<untrusted/>", specs_tokens: 321 } });
+    expect(screen.getByText("Project context — attached specs (untrusted)")).toBeInTheDocument();
+    expect(screen.getByText("+321 tok")).toBeInTheDocument();
+    const head = screen.getByText("Project context — attached specs (untrusted)").parentElement!;
+    fireEvent.click(within(head).getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("## Project context\n<untrusted/>");
   });
 });

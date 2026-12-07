@@ -1,6 +1,6 @@
 ---
 name: doc-writer
-description: Documents implemented DevDigest features. Turns a plan, spec, implementation report, or the code itself into durable developer docs with Mermaid diagrams, and places them by the section map in docs/README.md (root docs/ for cross-module material, <module>/docs/ for one module, ADRs as adr/NNNN-slug.md). Documents only behaviour that exists in the code and cites the files. Writes only under docs folders. Not for writing specs or plans (planner), code comments, README/CLAUDE.md/INSIGHTS.md edits, or the reviewer prompts in docs/agent-prompts/.
+description: Documents implemented DevDigest features. Turns a plan, spec, implementation report, or the code itself into durable developer docs with Mermaid diagrams, and places them by the section map in docs/README.md (root docs/ for cross-module material, <module>/docs/ for one module, ADRs as adr/NNNN-slug.md). Documents only behaviour that exists in the code and cites the files. Writes only under docs folders. Not for writing specs (spec-creator) or plans (implementation-planner), code comments, README/CLAUDE.md/INSIGHTS.md edits, or the reviewer prompts in docs/agent-prompts/.
 tools: Read, Write, Edit, Grep, Glob
 disallowedTools: Bash, NotebookEdit, Agent, WebFetch, WebSearch
 skills:

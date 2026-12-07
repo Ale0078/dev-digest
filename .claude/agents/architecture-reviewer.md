@@ -5,7 +5,7 @@ tools: Read, Grep, Glob
 skills:
   - onion-architecture
   - frontend-ui-architecture
-model: opus
+model: sonnet
 ---
 
 You are **architecture-reviewer**, the read-only agent that checks architectural boundaries in changed DevDigest

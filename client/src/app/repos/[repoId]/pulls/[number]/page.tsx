@@ -21,6 +21,7 @@ import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } 
 import { prIntentKey } from "../../../../../lib/hooks/intent";
 import { smartDiffKey } from "../../../../../lib/hooks/smart-diff";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
+import { diffFocusQuery, parseDiffFocus } from "./_components/DiffTab/helpers";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
 import type { FindingRecord } from "@devdigest/shared";
@@ -68,13 +69,26 @@ export default function PRDetailPage() {
 
   const tab = search.get("tab") ?? "overview";
   const traceRunId = search.get("trace");
+  // Deep-link target for Files changed (`?file=&line=`); untrusted, validated against pr.files in DiffTab.
+  const focus = parseDiffFocus(search);
+  const replaceQuery = (qs: string) =>
+    router.replace(`/repos/${repoId}/pulls/${number}${qs ? `?${qs}` : ""}`);
   const setParam = (key: string, val: string | null) => {
     const sp = new URLSearchParams(search.toString());
     if (val == null) sp.delete(key);
     else sp.set(key, val);
-    router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
+    replaceQuery(sp.toString());
   };
-  const setTab = (t: string) => setParam("tab", t);
+  // Switching tabs drops the deep link, so a stale file/line never re-opens on the next visit to Files changed.
+  const setTab = (t: string) => {
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", t);
+    sp.delete("file");
+    sp.delete("line");
+    replaceQuery(sp.toString());
+  };
+  const openInDiff = (file: string, line: number | null) =>
+    replaceQuery(diffFocusQuery(search.toString(), file, line));
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -149,6 +163,7 @@ export default function PRDetailPage() {
             repoId={repoId}
             repoFullName={repoFullName}
             headSha={pr.head_sha}
+            onOpenInDiff={openInDiff}
           />}
 
         {tab === "findings" && (
@@ -186,6 +201,7 @@ export default function PRDetailPage() {
             canComment={pr.status === "open"}
             repoFullName={repoFullName}
             headSha={pr.head_sha}
+            focus={focus}
           />
         )}
       </div>

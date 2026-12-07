@@ -213,6 +213,10 @@ export async function getRunTrace(db: Db, runId: string): Promise<RunTrace | und
       skills_tokens: trace.prompt_assembly.skills_tokens ?? null,
       intent: trace.prompt_assembly.intent ?? null,
       intent_tokens: trace.prompt_assembly.intent_tokens ?? null,
+      specs_tokens: trace.prompt_assembly.specs_tokens ?? null,
     },
+    // Before M5 (project context) these keys are absent — normalise to null.
+    specs_tokens: trace.specs_tokens ?? null,
+    specs_skipped: trace.specs_skipped ?? null,
   };
 }

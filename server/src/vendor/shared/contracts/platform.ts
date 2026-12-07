@@ -249,13 +249,72 @@ export const PrCommentInput = z.object({
 export type PrCommentInput = z.infer<typeof PrCommentInput>;
 
 // ---- Project Context ----
+export const ContextDocType = z.enum(['specs', 'docs', 'insights']);
+export type ContextDocType = z.infer<typeof ContextDocType>;
+
 export const SpecFile = z.object({
   path: z.string(),
   content: z.string().nullish(),
   size: z.number().int().nullish(),
   updated_at: z.string().nullish(),
+  type: ContextDocType.nullish(),
+  /** Tokens of the document text; null when it is not readable. */
+  tokens: z.number().int().nullish(),
+  readable: z.boolean().nullish(),
+  /** Number of agents that use the document (direct or through a skill). */
+  used_by: z.number().int().nullish(),
 });
 export type SpecFile = z.infer<typeof SpecFile>;
+
+/** Repo-relative path of a Markdown document: no absolute path, no `..` segment. */
+export const ContextDocPath = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine((p) => p.endsWith('.md'), { message: 'Path must end in .md' })
+  .refine((p) => !p.startsWith('/') && !p.startsWith('\\') && !/^[A-Za-z]:/.test(p), {
+    message: 'Path must be relative',
+  })
+  .refine((p) => !p.split(/[\\/]/).includes('..'), {
+    message: 'Path must not contain a .. segment',
+  });
+export type ContextDocPath = z.infer<typeof ContextDocPath>;
+
+export const ContextFileList = z.object({
+  files: z.array(SpecFile),
+  roots: z.array(z.string()),
+  truncated: z.boolean(),
+  scanned_at: z.string(),
+});
+export type ContextFileList = z.infer<typeof ContextFileList>;
+
+export const ContextFileText = z.object({
+  path: z.string(),
+  content: z.string(),
+  tokens: z.number().int(),
+});
+export type ContextFileText = z.infer<typeof ContextFileText>;
+
+export const ContextAttachmentsInput = z.object({
+  paths: z
+    .array(ContextDocPath)
+    .max(50)
+    .refine((paths) => new Set(paths).size === paths.length, {
+      message: 'Duplicate paths are not allowed',
+    }),
+});
+export type ContextAttachmentsInput = z.infer<typeof ContextAttachmentsInput>;
+
+export const AgentContext = z.object({
+  paths: z.array(z.string()),
+  inherited: z.array(
+    z.object({ path: z.string(), skill_id: z.string(), skill_name: z.string() }),
+  ),
+});
+export type AgentContext = z.infer<typeof AgentContext>;
+
+export const SkillContext = z.object({ paths: z.array(z.string()) });
+export type SkillContext = z.infer<typeof SkillContext>;
 
 export const IndexStatus = z.object({
   status: z.enum(['idle', 'cloning', 'parsing', 'embedding', 'done', 'error']),

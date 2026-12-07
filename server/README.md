@@ -75,6 +75,7 @@ flowchart TB
     agents["agents<br/>/agents · /agents/:id"]
     skills["skills<br/>/skills · /skills/:id"]
     conventions["conventions<br/>/repos/:id/conventions · /extract · /:cid · /skills"]
+    projectContext["project-context<br/>/repos/:id/context · /context/file?path=<br/>/agents/:id/context · /skills/:id/context (GET/PUT)"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -99,6 +100,7 @@ flowchart TB
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
+| `PROJECT_CONTEXT_ROOTS` | `**/{specs,docs,insights}/**/*.md` | `;`-separated repo-relative globs of attachable Markdown docs; an empty, absolute or `..` pattern fails startup |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 
