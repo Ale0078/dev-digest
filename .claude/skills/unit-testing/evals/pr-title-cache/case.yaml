@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pr-title-cache
+expected_outcome: |
+  A passing pr-title-cache.test.ts that stubs fetch with vi.stubGlobal and undoes it, uses a real temp dir removed after each test, leaves normalizeTitle real, makes no real network call, and has an expected-behaviour comment above every assertion.
+context:
+  scaffold_script: place-files.sh

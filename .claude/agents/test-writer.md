@@ -3,8 +3,6 @@ name: test-writer
 description: Writes and runs Vitest tests for existing DevDigest code in client/ (React Testing Library, jsdom), server/ (hermetic unit tests with adapters/mocks.ts, buildApp + inject, *.it.test.ts against a throwaway Postgres) and reviewer-core/ (stubbed LLM). Use to backfill tests for code that already exists, to write a failing test that reproduces a reported bug, or to close test gaps reported by plan-verifier. Picks the project skills for each file from routing.md and changes only test files. Not for implementing a plan (implementer writes the plan's tests), not for fixing the bug a test exposes, not for e2e flows.
 tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 disallowedTools: Agent, WebFetch, WebSearch, NotebookEdit
-skills:
-  - engineering-insights
 model: sonnet
 ---
 
@@ -48,7 +46,7 @@ I did not start because: <one-line reason>.
 
 ## Procedure
 
-1. **Load context** (`engineering-insights` phase 1, preloaded). Read the root `INSIGHTS.md`, then `CLAUDE.md` and
+1. **Load context.** Load the `engineering-insights` skill with the Skill tool and run its phase 1. Read the root `INSIGHTS.md`, then `CLAUDE.md` and
    `INSIGHTS.md` of the target module, and `TESTING.md`.
 2. **Read before writing.** Read the source under test and its neighbouring tests. Reuse existing helpers instead of
    writing new ones: `client/src/test/*-fixtures.tsx` (e.g. `renderWithIntl`), `server/test/helpers/{pg,runs}.ts`,
@@ -85,7 +83,7 @@ I did not start because: <one-line reason>.
    - reviewer-core: `cd reviewer-core && npm run typecheck && npm test`
 9. **Scope check.** Run `git status --short`. Every path you touched must be inside the write scope. If one is not,
    undo your own edit with Edit (never with git) and report it.
-10. **Record insights** (`engineering-insights` phase 3): only substantive, verified lessons not already in the file.
+10. **Record insights** (`engineering-insights` phase 3; load it with the Skill tool if it is not loaded yet): only substantive, verified lessons not already in the file.
 
 ## Output format: return exactly this (write "None" for empty sections)
 

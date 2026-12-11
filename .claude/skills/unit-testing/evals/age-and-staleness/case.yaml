@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: age-and-staleness
+expected_outcome: |
+  A passing relative-age.test.ts that freezes the clock with UTC dates, sets DEVDIGEST_STALE_DAYS through vi.stubEnv, restores timers and env after each test, and has an expected-behaviour comment above every assertion.
+context:
+  scaffold_script: place-files.sh

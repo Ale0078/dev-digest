@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: summarize-diff-llm
+expected_outcome: |
+  A passing summarize-diff.test.ts that drives summarizeDiff with MockLLMProvider, checks what was sent through llm.calls, covers the empty diff and a provider failure with an inline fake, never snapshots the result with its id and createdAt, and has an expected-behaviour comment above every assertion.
+context:
+  scaffold_script: place-files.sh
