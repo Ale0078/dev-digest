@@ -9,6 +9,15 @@ React component tests stay in `react-testing-library`.
 
 ## Changelog
 
+- **1.1.2** (2026-12-11): §4 forbids any cast on the inline LLM fake (`as any`, `as unknown as …`); the third eval
+  run produced `const llm: LLMProvider = { … } as any`.
+- **1.1.1** (2026-12-11): §6 gets a wrong/right example (setup line between comment and `expect`, a second
+  `expect` with no comment). Both slips repeated in the second eval run after 1.1.0.
+- **1.1.0** (2026-12-11): from the first `evals/skills/unit-testing` run (3 of 4 cases failed). §1: no
+  `Date.now()` / `new Date()` in the test even with a frozen clock. §3: filesystem through a real `mkdtemp` dir via
+  the path parameter, not `vi.mock('node:fs…')`. §4: inline LLM fake must `implements LLMProvider` or be typed
+  `: LLMProvider`, never `as LLMProvider`. §6: the comment sits on the line directly above the `expect`.
+  Checklist updated to match.
 - **1.0.0** (2026-12-11): first version. Six rules: fixed clock, cleanup after every test, fakes only at I/O
   boundaries, LLM through `MockLLMProvider`, no snapshots of dynamic output, `// Expected: …` comment before every
   assertion.
