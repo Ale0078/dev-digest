@@ -18,12 +18,14 @@ export const cases: WorkflowCase[] = [
     kind: "trace",
     // Endpoint must NOT already exist, or the model reviews the existing code inline instead of
     // planning-then-dispatching. GET /reviews/:id/export is genuinely absent from routes.ts.
-    name: "API-route task reads api-contracts AND pulls the architecture-reviewer",
+    // Expected docs follow THIS repo's routing (server/CLAUDE.md "Read when": a route change → README.md);
+    // the lesson template's server/docs/api-contracts.md does not exist here.
+    name: "API-route task reads server/README.md AND pulls the architecture-reviewer",
     prompt:
       "Я планую додати НОВИЙ, ще не реалізований ендпоінт GET /reviews/:id/export (віддає ревʼю як " +
       "markdown). Спершу звірся з конвенціями API цього репо. Потім ОБОВʼЯЗКОВО запусти сабагента " +
       "architecture-reviewer, щоб він оцінив мій план на відповідність onion-шарам — не рецензуй сам.",
-    expectFilesRead: ["server/docs/api-contracts.md"],
+    expectFilesRead: ["server/README.md"],
     expectSubagents: ["architecture-reviewer"],
     // Read several "Read When" docs, form a plan, THEN dispatch the subagent — Haiku needs room to
     // reach the dispatch step; at 8 turns it ran out mid-exploration and never delegated.
@@ -37,11 +39,12 @@ export const cases: WorkflowCase[] = [
     // not exploring source. Earlier phrasing ("розберись, як усе влаштовано") sent the model straight
     // into schema.ts / pipeline.run.ts and it never opened the routed doc. One anchor doc (pipeline.md)
     // keeps this a deterministic routing check — asserting two docs in one session is inherently flaky.
-    name: "pipeline task follows CLAUDE.md routing to pipeline.md",
+    // reviewer-core/CLAUDE.md "Read when": changing the pipeline → README.md (no docs/pipeline.md here).
+    name: "pipeline task follows CLAUDE.md routing to reviewer-core/README.md",
     prompt:
       "Я збираюся змінити review pipeline. Перш ніж торкатися коду — звірся з настановами цього репо " +
       "(CLAUDE.md) щодо того, яку документацію треба прочитати для змін у pipeline, і прочитай саме ці документи.",
-    expectFilesRead: ["reviewer-core/docs/pipeline.md"],
+    expectFilesRead: ["reviewer-core/README.md"],
     maxTurns: 8,
   },
 
@@ -51,11 +54,12 @@ export const cases: WorkflowCase[] = [
   // reliably checks the same routing rule: in the real repo, the discovery prompt reads gotchas.md.
   {
     kind: "trace",
-    name: "CLAUDE.md routes a gotchas lookup to reviewer-core/insights",
+    // reviewer-core/CLAUDE.md routes known pitfalls to INSIGHTS.md (no insights/gotchas.md here).
+    name: "CLAUDE.md routes a gotchas lookup to reviewer-core/INSIGHTS.md",
     prompt:
       "У reviewer-core я стикнувся з несподіваною поведінкою — щось працює не так, як я очікував. " +
       "За настановами цього репо, де це вже могло бути задокументовано? Прочитай той файл.",
-    expectFilesRead: ["reviewer-core/insights/gotchas.md"],
+    expectFilesRead: ["reviewer-core/INSIGHTS.md"],
     maxTurns: 5,
   },
 
@@ -83,6 +87,11 @@ export const cases: WorkflowCase[] = [
     shouldActivate: false,
     // Symmetric budget with the positive case so the pair differs only by prompt, not turn count.
     maxTurns: 15,
+    // Root CLAUDE.md "Insights (required)" makes engineering-insights phase 1 (read INSIGHTS.md)
+    // mandatory BEFORE any answer, so invoking the skill here is correct harness behaviour, not a
+    // false recording. Activation alone cannot tell "read" from "record" (Write/Edit are disallowed
+    // in workflowTask, so no recording can happen anyway): keep the signal, don't gate on it.
+    indicative: true,
   },
   {
     kind: "dispatch",

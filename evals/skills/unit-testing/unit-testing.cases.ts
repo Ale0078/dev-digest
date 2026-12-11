@@ -27,7 +27,9 @@ Reply with the complete contents of ${testFile}.`;
 // unit under test not mocked).
 const commentRules = (testFile: string) => [
   `in ${testFile}, the line directly above every expect(...) call is a comment`,
-  `in ${testFile}, the comment above each expect(...) states the behaviour being checked in plain words (and why, when not obvious), not a restatement of the code such as 'result equals 3'`,
+  // Precise on purpose: the looser "not a restatement of the code" made the judge FAIL plain
+  // input → outcome comments (e.g. 30 minutes ago → "30m ago") in some runs and not others.
+  `in ${testFile}, the comment above each expect(...) states the behaviour being checked in plain words (and why, when not obvious), not a restatement of the code such as 'result equals 3'. A comment that describes an input situation and the expected outcome in domain terms counts as behaviour; FAIL only a comment that just spells out the expect line itself (a variable or function name plus the matcher and value, e.g. 'result equals 3', 'fetchMock toHaveBeenCalledOnce')`,
 ];
 const noSnapshots = (testFile: string) =>
   `${testFile} uses no toMatchSnapshot / toMatchInlineSnapshot`;
