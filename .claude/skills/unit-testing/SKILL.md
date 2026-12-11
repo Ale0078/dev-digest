@@ -2,7 +2,7 @@
 name: unit-testing
 description: "Rules for plain DevDigest Vitest unit tests (*.test.ts) in server/test, reviewer-core/test, mcp/test and client/src non-component modules: a fixed clock, cleanup after every test, fakes only at I/O boundaries, the LLM only through a fake provider (MockLLMProvider), no snapshots of dynamic output, and an expected-behaviour comment before every assertion. Use when writing, fixing or reviewing such a test. Not for *.it.test.ts against Postgres, React component tests (*.test.tsx, see react-testing-library), or e2e flows."
 metadata:
-  version: "1.1.2"
+  version: "1.2.0"
 ---
 
 # Unit testing (`*.test.ts`)
@@ -69,6 +69,17 @@ everything else for real: the unit under test, its pure helpers, zod contracts, 
 - Filesystem: when the code takes a directory or path as a parameter, that parameter is the seam. Pass a real
   `mkdtemp` directory (removed in `afterEach`, see §2) instead of `vi.mock('node:fs')` / `vi.mock('node:fs/promises')`.
   A hard-coded path such as `/tmp/cache` is not a temp dir.
+- Network: when the code calls the global `fetch`, stub it in `beforeEach` for every test, so no test can reach the
+  real network, even one that only reads from cache. Each test then sets the response it needs on that stub:
+  ```ts
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    fetchMock = vi.fn(async () => { throw new Error('unexpected fetch'); });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  // in a test: fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ title: 'T' }), { status: 200 }));
+  ```
 - `vi.mock('<module>')` is a last resort, for an I/O module the code imports directly with no injection seam.
   Never `vi.mock` or `vi.spyOn` the unit under test or a module of our own business logic.
 - No real network, keys, or Postgres in a `*.test.ts`. A test that needs the DB is an `*.it.test.ts`.
@@ -90,7 +101,18 @@ everything else for real: the unit under test, its pure helpers, zod contracts, 
 - For failure paths (timeout, invalid JSON, provider error) write a small inline fake that `implements LLMProvider`
   (or an object annotated `const llm: LLMProvider = { … }`) and throws or returns the bad case. Never cast it (`{ … } as LLMProvider`,
   `as any`, `as unknown as LLMProvider`), not even after a `: LLMProvider` annotation: a cast hides the methods the
-  fake is missing. Don't patch `MockLLMProvider` for one test.
+  fake is missing. Don't patch `MockLLMProvider` for one test. A bare object (`const llm = { completeStructured:
+  vi.fn() }`) is wrong too: it has neither the annotation nor the `implements`.
+  ```ts
+  class FailingLLM implements LLMProvider {
+    readonly id = 'openai' as const;
+    async listModels() { return []; }
+    async complete(): Promise<never> { throw new Error('LLM timeout'); }
+    async completeStructured(): Promise<never> { throw new Error('LLM timeout'); }
+    async embed(): Promise<never> { throw new Error('not used'); }
+  }
+  const llm = new FailingLLM();
+  ```
 - Never call a real provider, and never read an API key, even behind a skip flag.
 
 ## 5. No snapshots of dynamic output
@@ -122,7 +144,28 @@ when it is not obvious, why that behaviour is right. Use the form `// Expected: 
 expect(status).toBe('reviewed');
 ```
 
+Shape every test as arrange → act → assert, and make the assert block nothing but pairs of lines: one
+`// Expected: …` comment, then one `expect(...)`. No other statement goes inside that block. Anything an assertion
+needs (the result of the call, a file read back from the temp dir, `fetchMock.mock.calls[0]`) is computed in
+the act part, before the block starts:
+
+```ts
+// arrange
+fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ title: 'T' }), { status: 200 }));
+// act
+const title = await getPrTitle('org/repo', 42, dir);
+const cached = await readFile(path.join(dir, 'org__repo-42.txt'), 'utf8');
+// Expected: the title comes from GitHub on a cache miss.
+expect(title).toBe('T');
+// Expected: the fetched title is written to the cache, so the next call skips GitHub.
+expect(cached).toBe('T');
+// Expected: exactly one request goes to GitHub.
+expect(fetchMock).toHaveBeenCalledOnce();
+```
+
 The two places this slips most often: a setup line in a short test, and a second `expect` right after the first.
+The call to the unit under test is a setup line too: `const title = await getPrTitle(…)` and
+`const cached = await readFile(…)` go ABOVE the comment. The comment belongs to the assertion, not to the call.
 
 ```ts
 // Wrong: the comment sits above the setup line, and the second expect has none.
@@ -137,14 +180,29 @@ const title = 'a'.repeat(150);
 expect(normalizeTitle(title)).toHaveLength(120);
 // Expected: the request goes to the model the caller asked for.
 expect(llm.calls[0].model).toBe('m');
+
+// Wrong: the comment describes the call, so the expect under it has none.
+// Expected: a cached title is returned without calling GitHub.
+const title = await getPrTitle('org/repo', 42, dir);
+expect(title).toBe('Cached Title');
+
+// Right: the call first, then the comment directly above the expect.
+const title = await getPrTitle('org/repo', 42, dir);
+// Expected: a cached title is returned without calling GitHub.
+expect(title).toBe('Cached Title');
 ```
 
 - The comment states the behaviour, not the code: `// Expected: the run is marked failed when the model times out`,
-  not `// Expected: status equals "failed"`.
+  not `// Expected: status equals "failed"`. Naming the function and the value it returns is still a restatement:
+  `// Expected: staleAfterDays returns 7 when DEVDIGEST_STALE_DAYS=7` says what the code does; write the rule
+  instead, `// Expected: DEVDIGEST_STALE_DAYS overrides the default stale window`.
 - One comment per assertion. If two `expect`s need the same comment, they check one fact: merge them
   (`toMatchObject`, `toEqual` on a slice) or write two different comments.
 - Assertions inside a helper (`expectGrounded(review)`) get the comment at the helper's call site and inside the
   helper.
+- Before you finish, go through the file one `expect(` at a time and look at the line above it. If that line is not
+  a `// Expected: …` comment, add one. Two `expect`s in a row is the usual miss: the second one needs its own
+  comment too.
 
 ## Checklist before you finish a `*.test.ts`
 

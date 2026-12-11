@@ -9,6 +9,13 @@ React component tests stay in `react-testing-library`.
 
 ## Changelog
 
+- **1.2.0** (2026-12-12): from the fourth `evals/skills/unit-testing` run (3 of 4 cases failed). §3: stub `fetch`
+  with `vi.stubGlobal` in `beforeEach` (the run did not). §4: a code example of an inline `implements LLMProvider`
+  fake, and a bare untyped object named as wrong (the run wrote `const llm = { completeStructured: vi.fn() }`).
+  §6: a final pass over every `expect(` (a second consecutive `expect` still had no comment).
+  §6 also names "function returns value" comments as restatements (`staleAfterDays returns 7 when …`).
+  §6 adds a wrong/right example where the setup line is the call under test (`const title = await getPrTitle(…)`).
+  §6 asks for an arrange → act → assert shape whose assert block is only comment/`expect` pairs.
 - **1.1.2** (2026-12-11): §4 forbids any cast on the inline LLM fake (`as any`, `as unknown as …`); the third eval
   run produced `const llm: LLMProvider = { … } as any`.
 - **1.1.1** (2026-12-11): §6 gets a wrong/right example (setup line between comment and `expect`, a second

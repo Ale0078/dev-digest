@@ -71,6 +71,12 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     systemPrompt,
     allowedTools,
     disallowedTools: [...DISALLOWED_TOOLS],
+    // A content-only run (no allowed tools) must not SEE any tool either. `dontAsk` only denies a
+    // call, so the model could still attempt Skill (e.g. the bundled `run` skill) after writing its
+    // answer, get denied, and end on a short summary that the judge then grades instead of the
+    // answer (seen 2026-12-12 in skills/unit-testing pr-title-cache). `tools: []` removes every
+    // built-in tool and `skills: []` hides every skill.
+    ...(allowedTools.length === 0 ? { tools: [], skills: [] } : {}),
     cwd: opts.cwd ?? REPO_ROOT,
     // Default: do NOT load on-disk config — isolates the injected artifact. workflowTask overrides.
     settingSources: opts.settingSources ?? [],
@@ -159,7 +165,9 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
   if (stoppedEarly && durationMs === 0) durationMs = Date.now() - startedAt;
 
   return {
-    text: resultText || textParts.join("\n"),
+    // A content-only run is graded on everything it wrote: if it still spanned several turns, the
+    // final result message alone may be a summary of an answer given in an earlier turn.
+    text: allowedTools.length === 0 && textParts.length > 0 ? textParts.join("\n") : resultText || textParts.join("\n"),
     toolsUsed: [...new Set(tools)],
     subagents: [...new Set(subagents)],
     skillsInvoked: [...new Set(skills)],
