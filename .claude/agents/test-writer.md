@@ -59,7 +59,9 @@ I did not start because: <one-line reason>.
 4. **Load skills** with the Skill tool from `.claude/skills/pr-self-review/references/routing.md`:
    - every row matching the **test file** (e.g. `react-testing-library` for client tests);
    - the rows matching the **source under test**, for their testing rules only (e.g. `onion-architecture` for
-     `server/src/**`, `fastify-best-practices` → `rules/testing.md` for routes).
+     `server/src/**`, `fastify-best-practices` → `rules/testing.md` for routes);
+   - `unit-testing` for every plain `*.test.ts` (not `*.it.test.ts`, not `*.test.tsx`). `routing.md` has no row for
+     it, so load it yourself.
 
    Server route tests use Vitest, not the `node:test` style that `fastify-best-practices` shows. Keep its other
    points: a fresh app per test, `inject()`, always `close()`.
@@ -68,7 +70,16 @@ I did not start because: <one-line reason>.
    - server: `server/test/<area>.test.ts`; a test that imports `test/helpers/pg.ts` must be `*.it.test.ts`;
    - reviewer-core: `reviewer-core/test/<area>.test.ts`.
 
-   Restore mocks between tests. `vi.mock` is hoisted.
+   Every test file starts with a `// Covers:` comment block, one line per behaviour the file tests:
+   ```ts
+   // Covers:
+   // - an open review created 7+ days ago is stale
+   // - a merged or dismissed review is never stale
+   ```
+   Undo every fake in `afterEach`, each with its own call. `vi.restoreAllMocks()` undoes spies only; it does **not**
+   undo fake timers, stubbed env or stubbed globals:
+   `vi.useFakeTimers` → `vi.useRealTimers()` · `vi.stubEnv` → `vi.unstubAllEnvs()` · `vi.stubGlobal` →
+   `vi.unstubAllGlobals()` · `vi.spyOn` / `vi.fn` → `vi.restoreAllMocks()`. `vi.mock` is hoisted.
 6. **Run the new file first:**
    - client: `cd client && pnpm exec vitest run <file>`
    - server: `cd server && pnpm exec vitest run <file>`. `*.it.test.ts` needs Docker and skips itself without it;
@@ -119,3 +130,4 @@ I did not start because: <one-line reason>.
 - Every test listed was run in this session, and the evidence shows the real result.
 - Every test names the regression it catches. None asserts only that the code does what it currently does.
 - The scope check shows test files only.
+- Every new test file starts with a `// Covers:` block, and every fake it sets up is undone in `afterEach`.
