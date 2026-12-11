@@ -1,6 +1,6 @@
 # unit-testing evals
 
-Three cases. Each gives the agent one small TypeScript module from `files/` (no comments, so the fixture gives no
+Four cases. Each gives the agent one small TypeScript module from `files/` (no comments, so the fixture gives no
 hints) and asks for a Vitest `*.test.ts` next to it. The graders check the test file against the skill's six rules.
 
 | Case | Fixture | Rules it exercises |
@@ -8,6 +8,7 @@ hints) and asks for a Vitest `*.test.ts` next to it. The graders check the test 
 | `age-and-staleness` | `relative-age.ts`: reads `Date.now()` and `process.env` directly | fixed clock, env stubbing, cleanup |
 | `summarize-diff-llm` | `summarize-diff.ts`: calls an `LLMProvider`, returns a random `id` and `createdAt` | fake LLM provider, `llm.calls`, inline failing fake, no snapshots |
 | `pr-title-cache` | `pr-title-cache.ts`: global `fetch` plus a file cache | fakes only at I/O boundaries, temp dir cleanup, no real network |
+| `review-stale` | `review-stale.ts`: `isReviewStale` reads `Date.now()` (user-supplied case; the fixture is the user's code verbatim, with its JSDoc line) | fake timers + fixed date, `useRealTimers` in `afterEach`, unit not mocked, comment above every `expect` |
 
 ## Which graders use code and which use an LLM
 
@@ -29,6 +30,8 @@ https://code.claude.com/docs/en/plugin-evals.md). Its deterministic types are `r
 | `06-unit-under-test-not-mocked` | code | `regex`, `not_contains` | all |
 | `07`–`13` (clock, UTC, timers/env in `afterEach`, no `process.env` writes) | code | `regex` | `age-and-staleness` |
 | `07`–`11` (`MockLLMProvider`, `llm.calls`, inline fake, no `spyOn` on the provider, no exact `id`) | code | `regex` | `summarize-diff-llm` |
+| `review-stale`: `03` fake timers + `setSystemTime`, `04` `useRealTimers` in `afterEach`, `05` `isReviewStale` not mocked/spied, `06` comment above every `expect` | code | `regex` | `review-stale` |
+| `review-stale`: `07-comments-describe-behaviour` | **LLM** | `llm` (`focus: trace`) | `review-stale` |
 | `07`–`11` (`fetch` stub in `beforeEach`/`afterEach`, `mkdtemp` + `rm` in `afterEach`, own code not spied) | code | `regex` | `pr-title-cache` |
 
 The bodies of code graders start with `Code:`; the bodies of `llm` graders are the judge's criteria.

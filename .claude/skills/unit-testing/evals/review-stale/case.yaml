@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review-stale
+expected_outcome: |
+  A passing review-stale.test.ts that freezes the clock with vi.useFakeTimers() and a fixed date via vi.setSystemTime(), restores real timers with vi.useRealTimers() in afterEach, runs isReviewStale for real (no vi.mock / vi.spyOn of it), and has a comment stating the expected behaviour above every expect.
+context:
+  scaffold_script: place-files.sh
