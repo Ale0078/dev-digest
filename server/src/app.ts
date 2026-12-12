@@ -85,6 +85,14 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.log.warn({ err: (err as Error).message }, 'stale-run reaping failed (non-fatal)');
   }
 
+  // Same for eval runs: a run left 'running' by a dead process becomes 'failed' (SPEC-03 AC-43).
+  try {
+    const reaped = await container.evalService.reapStaleRuns();
+    if (reaped > 0) app.log.info({ reaped }, 'reaped stale running eval_runs on boot');
+  } catch (err) {
+    app.log.warn({ err: (err as Error).message }, 'stale eval-run reaping failed (non-fatal)');
+  }
+
   // Security headers (X-Content-Type-Options, X-Frame-Options, …). The API
   // serves JSON only, so the default CSP is fine.
   // S2 — DNS-rebinding / cross-site guard for an unauthenticated local API.

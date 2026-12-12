@@ -29,7 +29,8 @@ flowchart TD
 
   SKILLS["/skills<br/>list + import drawer"] --> SKILL["/skills/:id<br/>config · preview · stats · versions · context"]
   SKILLS --> SKILLNEW["/skills/new<br/>create"]
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · evals)<br/>?tab=evals&case=&lt;id|new&gt;"]
+  EVAL["/eval<br/>Eval Dashboard"] --> AGENTEVAL["/eval/agents/:id<br/>metrics · trend · run history · compare<br/>?run=&lt;id&gt; run detail"]
   CONV["/repos/:repoId/conventions<br/>extract · accept/reject · create skill"]
   CTX["/repos/:repoId/context<br/>Project Context: browse · preview Markdown docs"]
   SETTINGS["/settings/:section<br/>API keys · models"]
@@ -39,6 +40,10 @@ flowchart TD
   SKILLS -->|"GET/POST /skills · PUT/DELETE /skills/:id<br/>POST /skills/import/preview (multipart) · /skills/token-count"| API
   SKILL -->|"GET /skills/:id · /versions · /stats<br/>POST /skills/:id/versions/:v/restore<br/>GET/PUT /skills/:id/context"| API
   AGENTS -->|"/agents · /agents/:id · GET/POST /agents/:id/skills<br/>GET/PUT /agents/:id/context"| API
+  AGENT -->|"GET/POST /agents/:id/eval-cases · GET/PUT/DELETE /eval-cases/:id · POST /eval-cases/:id/confirm<br/>GET/POST /agents/:id/eval-runs"| API
+  PR -->|"POST /findings/:id/eval-case"| API
+  EVAL -->|"GET /eval/dashboard"| API
+  AGENTEVAL -->|"GET /agents/:id/eval-runs · /eval-runs/:id<br/>POST /agents/:id/eval-runs"| API
   CTX -->|"GET /repos/:id/context · GET /repos/:id/context/file?path="| API
   SETTINGS -->|"/settings · /providers"| API
   CONV -->|"GET /repos/:id/conventions · POST /extract · PATCH/DELETE /:cid<br/>POST /repos/:id/conventions/skills"| API

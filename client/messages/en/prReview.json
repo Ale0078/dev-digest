@@ -10,7 +10,11 @@
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
     "cancel": "Cancel",
-    "outOfScope": "Outside PR scope"
+    "outOfScope": "Outside PR scope",
+    "evalAction": "Turn into eval case",
+    "evalOpen": "Open eval case",
+    "evalNeedsDecision": "Accept or dismiss the finding first",
+    "evalNoAgent": "Findings without an agent cannot become eval cases"
   },
   "overview": {
     "description": "Description"
@@ -146,5 +150,16 @@
     "count": "{count, plural, one {# finding} other {# findings}}",
     "inRun": "{count, plural, one {# finding in this run} other {# findings in this run}}",
     "loading": "Loading findings…"
+  },
+  "evalCase": {
+    "dialogTitle": "Turn into eval case",
+    "dialogSubtitle": "Saved as an eval case of the agent that produced this finding.",
+    "nameLabel": "Name",
+    "kindLabel": "Expectation",
+    "fileLabel": "File",
+    "linesLabel": "Lines",
+    "agentLabel": "Agent",
+    "save": "Save eval case",
+    "failed": "Could not create the eval case"
   }
 }

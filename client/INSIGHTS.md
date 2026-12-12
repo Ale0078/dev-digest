@@ -43,6 +43,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
 
+### 2026-12-12 · `@devdigest/ui` Modal has no portal; a muted ancestor makes it translucent
+**What:** `Modal` (`vendor/ui/kit/Modal.tsx`) renders inline (`position: fixed`), so it inherits `opacity` and the stacking context of its parent. A dialog mounted inside a decided `FindingCard` (`opacity: 0.6`) showed page content through it. Fix without touching `vendor/**`: wrap it in `createPortal(<Modal …/>, document.body)` inside the dialog component, guarded by `typeof document === "undefined"`. RTL `screen` queries still find it. **Why it matters:** Any Modal mounted under an ancestor with opacity/transform/filter breaks the same way. **Where:** `client/src/app/repos/[repoId]/pulls/[number]/_components/EvalCaseFromFindingDialog/EvalCaseFromFindingDialog.tsx`
+
 ### 2026-12-05 · `@devdigest/ui` gaps: no `ChevronUp`, no `MonoLink` `title`, no `--bg` token
 **What:** `ChevronUp` is not an `IconName`, so use `Icon.ChevronDown` with `transform: rotate(180deg)`. `MonoLink` takes no `title` prop and `src/vendor/**` is off limits, so wrap the link in a `<span title>`. Background tokens are `--bg-primary` / `--bg-surface` / `--bg-hover` / `--bg-elevated`; `var(--bg)` does not exist and silently renders transparent. **Why it matters:** Plans written from a design screenshot name these, and typecheck catches only the icon. **Where:** `client/src/vendor/ui/icons.tsx`, `client/src/vendor/ui/styles.css`, `BlastRadiusCard/{PriorPrs,BlastTree}.tsx`
 
@@ -63,6 +66,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 
 ## Recurring Errors & Fixes
 <!-- Exact error text → root cause → fix. -->
+
+### 2026-12-12 · `next build`: "Module not found: Can't resolve './contracts/knowledge.js'" for a runtime import from `@devdigest/shared`
+**What:** Vitest and `tsc` resolve the `.js` specifiers inside `src/vendor/shared/index.ts` to `.ts`, but webpack in `next build` does not. So `import { SomeZodSchema } from "@devdigest/shared"` (a runtime value, not `import type`) passes tests and typecheck and fails only in the build. The client has always imported types only. Fix used for eval expectations: a client-local zod schema `ExpectationsSchema` in `src/lib/eval.ts`, plus a parity test in `eval.test.ts` that runs both it and the shared `EvalExpectations` over the same samples. **Why it matters:** Run `pnpm build` (not just `pnpm test`/`typecheck`) after the first runtime import from `@devdigest/shared`; otherwise a copy must be kept in sync by a test. **Where:** `client/src/lib/eval.ts` (`ExpectationsSchema`), `client/src/lib/eval.test.ts`
 
 ### 2026-11-21 · Fixed: "Updating a style property during rerender (borderColor) when a conflicting property is set (borderLeftColor)"
 Supersedes: 2026-11-21 · "Updating a style property during rerender (borderColor) …" in FindingsPanel tests

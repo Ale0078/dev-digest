@@ -1,0 +1,73 @@
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import evalMessages from "../../../../../../../messages/en/eval.json";
+import { makeRun } from "@/components/eval/fixtures";
+import { CompareDialog } from "./CompareDialog";
+
+afterEach(cleanup);
+
+function cfg(prompt: string) {
+  return { ...makeRun().config, system_prompt: prompt };
+}
+
+function setup(older = makeRun(), newer = makeRun()) {
+  render(
+    <NextIntlClientProvider locale="en" messages={{ eval: evalMessages }}>
+      <CompareDialog a={newer} b={older} onClose={vi.fn()} />
+    </NextIntlClientProvider>,
+  );
+}
+
+describe("CompareDialog", () => {
+  it("shows each metric of both runs with the newer-minus-older change", () => {
+    setup(
+      makeRun({ id: "o", started_at: "2026-12-01T10:00:00Z", cost_usd: 0.1, metrics: { recall: 0.7 } }),
+      makeRun({ id: "n", started_at: "2026-12-02T10:00:00Z", cost_usd: 0.15, metrics: { recall: 0.8 } }),
+    );
+    const row = screen.getByText("Recall").closest("tr") as HTMLElement;
+    // Expected: older 70%, newer 80%, change "+10pt" (the arguments were passed newer first).
+    expect(row).toHaveTextContent("70%");
+    expect(row).toHaveTextContent("80%");
+    expect(row).toHaveTextContent("+10pt");
+    // Expected: cost rose by $0.0500.
+    expect(screen.getByText("Cost").closest("tr")).toHaveTextContent("+$0.0500");
+  });
+
+  it("shows an em dash as the cost change when a cost is unknown", () => {
+    setup(makeRun({ started_at: "2026-12-01T10:00:00Z", cost_usd: null }), makeRun({ started_at: "2026-12-02T10:00:00Z" }));
+    // Expected: no change can be computed.
+    expect(screen.getByText("Cost").closest("tr")).toHaveTextContent("—");
+  });
+
+  it("shows each run's model, prompt version and dataset version", () => {
+    setup(
+      makeRun({ started_at: "2026-12-01T10:00:00Z", model: "m-old", prompt_version: 1, dataset_version: 2 }),
+      makeRun({ started_at: "2026-12-02T10:00:00Z", model: "m-new", prompt_version: 4, dataset_version: 9 }),
+    );
+    // Expected: both values of each row are visible.
+    expect(screen.getByText("Model").closest("tr")).toHaveTextContent("m-oldm-new");
+    expect(screen.getByText("Prompt version").closest("tr")).toHaveTextContent("v1v4");
+    expect(screen.getByText("Dataset version").closest("tr")).toHaveTextContent("v2v9");
+  });
+
+  it("shows a line diff of the system prompts with + and − markers", () => {
+    setup(
+      makeRun({ started_at: "2026-12-01T10:00:00Z", config: cfg("a\nold line") }),
+      makeRun({ started_at: "2026-12-02T10:00:00Z", config: cfg("a\nnew line") }),
+    );
+    // Expected: the removed line is marked "−" and the added one "+".
+    expect(screen.getByText("old line").previousElementSibling).toHaveTextContent("−");
+    expect(screen.getByText("new line").previousElementSibling).toHaveTextContent("+");
+  });
+
+  it("renders HTML in a system prompt as text", () => {
+    setup(
+      makeRun({ started_at: "2026-12-01T10:00:00Z", config: cfg("x") }),
+      makeRun({ started_at: "2026-12-02T10:00:00Z", config: cfg("<img src=x onerror=alert(1)>") }),
+    );
+    // Expected: the markup is shown literally and no img element exists.
+    expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+    expect(document.querySelector("img")).toBeNull();
+  });
+});

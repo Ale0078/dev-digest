@@ -11,6 +11,9 @@ import {
   Conformance,
   Onboarding,
   EvalRun,
+  EvalExpectation,
+  EvalExpectations,
+  FindingRecord,
   MemoryItem,
   RunTrace,
   Settings,
@@ -151,16 +154,40 @@ describe('AI contracts parse fixtures', () => {
         sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
       }),
     ).not.toThrow();
+    // Expected: a run record with config snapshot, progress and metrics parses.
     expect(() =>
       EvalRun.parse({
-        recall: 0.82,
-        precision: 0.91,
-        citation_accuracy: 0.95,
-        traces_passed: 17,
-        traces_total: 20,
-        duration_ms: 12000,
+        id: 'r1',
+        agent_id: 'a1',
+        agent_name: 'Reviewer',
+        status: 'done',
+        started_at: '2026-01-01T00:00:00.000Z',
+        finished_at: '2026-01-01T00:01:00.000Z',
+        dataset_version: 3,
+        prompt_version: 2,
+        provider: 'openai',
+        model: 'gpt-4.1',
+        config: {
+          provider: 'openai',
+          model: 'gpt-4.1',
+          system_prompt: 'p',
+          prompt_version: 2,
+          strategy: 'single-pass',
+          skills: [{ id: 's1', name: 'sk', version: 1 }],
+        },
         cost_usd: 0.23,
-        per_trace: [{ name: 't01', pass: true, expected: 'x', actual: 'x' }],
+        progress: { done: 8, total: 8 },
+        metrics: {
+          recall: 0.82,
+          precision: 0.91,
+          grounding_pass_rate: null,
+          invalid_citations: 0,
+          unlabeled_findings: 1,
+          cases_passed: 7,
+          cases_scored: 8,
+          cases_total: 8,
+        },
+        error: null,
       }),
     ).not.toThrow();
     expect(() =>
@@ -288,5 +315,51 @@ describe('platform DTOs', () => {
       expect(BriefModelOutput.safeParse({ risks: [], review_focus: [] }).success).toBe(false);
       expect(BriefModelOutput.safeParse({ summary: 's', risks: [], review_focus: [] }).success).toBe(true);
     });
+  });
+});
+
+describe('Eval expectation contracts', () => {
+  const base = { kind: 'must_find', file: 'a.ts', start_line: 3, end_line: 5 };
+
+  it('EvalExpectation rejects start_line > end_line with the path end_line', () => {
+    const r = EvalExpectation.safeParse({ ...base, start_line: 5, end_line: 3 });
+    // Expected: parsing fails and the issue points at the end_line field.
+    expect(r.success).toBe(false);
+    expect(!r.success && r.error.issues[0]!.path).toEqual(['end_line']);
+  });
+
+  it('EvalExpectation rejects an empty file and an unknown kind', () => {
+    // Expected: an empty file name is rejected.
+    expect(EvalExpectation.safeParse({ ...base, file: '' }).success).toBe(false);
+    // Expected: a kind outside must_find / must_not_flag is rejected.
+    expect(EvalExpectation.safeParse({ ...base, kind: 'maybe' }).success).toBe(false);
+  });
+
+  it('EvalExpectations rejects an empty list and accepts a valid one', () => {
+    // Expected: at least one expectation is required.
+    expect(EvalExpectations.safeParse([]).success).toBe(false);
+    // Expected: a single valid expectation parses.
+    expect(EvalExpectations.safeParse([base]).success).toBe(true);
+  });
+
+  it('FindingRecord parses with and without eval_case_id', () => {
+    const rec = {
+      severity: 'WARNING',
+      category: 'bug',
+      file: 'a.ts',
+      id: 'f1',
+      start_line: 3,
+      end_line: 4,
+      title: 't',
+      rationale: 'r',
+      confidence: 0.5,
+      review_id: 'rv1',
+      accepted_at: null,
+      dismissed_at: null,
+    };
+    // Expected: an old response without eval_case_id still parses.
+    expect(FindingRecord.safeParse(rec).success).toBe(true);
+    // Expected: a response with eval_case_id parses.
+    expect(FindingRecord.safeParse({ ...rec, eval_case_id: 'c1' }).success).toBe(true);
   });
 });

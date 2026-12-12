@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Severity, FindingCategory } from './findings.js';
 
 /**
  * Conformance, Onboarding, Eval, Memory, Conventions, Skills,
@@ -47,39 +48,54 @@ export const Onboarding = z.object({
 export type Onboarding = z.infer<typeof Onboarding>;
 
 // ---- Eval ----
-export const EvalPerTrace = z.object({
-  name: z.string(),
-  pass: z.boolean(),
-  expected: z.unknown(),
-  actual: z.unknown(),
-});
-export type EvalPerTrace = z.infer<typeof EvalPerTrace>;
-
-export const EvalRun = z.object({
-  recall: z.number().min(0).max(1),
-  precision: z.number().min(0).max(1),
-  citation_accuracy: z.number().min(0).max(1),
-  traces_passed: z.number().int(),
-  traces_total: z.number().int(),
-  duration_ms: z.number().int(),
-  cost_usd: z.number().nullable(),
-  per_trace: z.array(EvalPerTrace),
-});
-export type EvalRun = z.infer<typeof EvalRun>;
-
 export const EvalOwnerKind = z.enum(['skill', 'agent']);
 export type EvalOwnerKind = z.infer<typeof EvalOwnerKind>;
 
+export const EvalExpectationKind = z.enum(['must_find', 'must_not_flag']);
+export type EvalExpectationKind = z.infer<typeof EvalExpectationKind>;
+
+export const EvalExpectation = z
+  .object({
+    kind: EvalExpectationKind,
+    file: z.string().min(1),
+    start_line: z.number().int().min(1),
+    end_line: z.number().int().min(1),
+    severity: Severity.optional(),
+    category: FindingCategory.optional(),
+    title: z.string().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.start_line > v.end_line) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'start_line must be less than or equal to end_line',
+        path: ['end_line'],
+      });
+    }
+  });
+export type EvalExpectation = z.infer<typeof EvalExpectation>;
+
+export const EvalExpectations = z.array(EvalExpectation).min(1);
+export type EvalExpectations = z.infer<typeof EvalExpectations>;
+
+export const EvalCaseStatus = z.enum(['draft', 'confirmed']);
+export type EvalCaseStatus = z.infer<typeof EvalCaseStatus>;
+
 export const EvalCase = z.object({
   id: z.string(),
+  agent_id: z.string(),
   owner_kind: EvalOwnerKind,
   owner_id: z.string(),
   name: z.string(),
   input_diff: z.string(),
-  input_files: z.unknown(),
-  input_meta: z.unknown(),
-  expected_output: z.unknown(),
-  notes: z.string().nullish(),
+  pr_title: z.string(),
+  pr_body: z.string(),
+  expectations: EvalExpectations,
+  notes: z.string().nullable(),
+  status: EvalCaseStatus,
+  source_finding_id: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
 });
 export type EvalCase = z.infer<typeof EvalCase>;
 
@@ -218,6 +234,59 @@ export type ConventionExtractResult = z.infer<typeof ConventionExtractResult>;
 // custom baseURL) — used by the CI runner for cheap models (DeepSeek/GLM/MiniMax).
 export const Provider = z.enum(['openai', 'anthropic', 'openrouter']);
 export type Provider = z.infer<typeof Provider>;
+
+// ---- Eval run record (needs Provider) ----
+export const EvalSkillSnapshot = z.object({
+  id: z.string(),
+  name: z.string(),
+  version: z.number().int(),
+});
+export type EvalSkillSnapshot = z.infer<typeof EvalSkillSnapshot>;
+
+export const EvalConfigSnapshot = z.object({
+  provider: Provider,
+  model: z.string(),
+  system_prompt: z.string(),
+  prompt_version: z.number().int(),
+  strategy: z.string(),
+  skills: z.array(EvalSkillSnapshot),
+});
+export type EvalConfigSnapshot = z.infer<typeof EvalConfigSnapshot>;
+
+export const EvalMetrics = z.object({
+  recall: z.number().min(0).max(1).nullable(),
+  precision: z.number().min(0).max(1).nullable(),
+  grounding_pass_rate: z.number().min(0).max(1).nullable(),
+  invalid_citations: z.number().int(),
+  unlabeled_findings: z.number().int(),
+  cases_passed: z.number().int(),
+  cases_scored: z.number().int(),
+  cases_total: z.number().int(),
+});
+export type EvalMetrics = z.infer<typeof EvalMetrics>;
+
+export const EvalRunStatus = z.enum(['running', 'done', 'partial', 'failed']);
+export type EvalRunStatus = z.infer<typeof EvalRunStatus>;
+
+/** One eval run of an agent's confirmed cases (the run record, without per-case results). */
+export const EvalRun = z.object({
+  id: z.string(),
+  agent_id: z.string(),
+  agent_name: z.string(),
+  status: EvalRunStatus,
+  started_at: z.string(),
+  finished_at: z.string().nullable(),
+  dataset_version: z.number().int(),
+  prompt_version: z.number().int(),
+  provider: Provider,
+  model: z.string(),
+  config: EvalConfigSnapshot,
+  cost_usd: z.number().nullable(),
+  progress: z.object({ done: z.number().int(), total: z.number().int() }),
+  metrics: EvalMetrics,
+  error: z.string().nullable(),
+});
+export type EvalRun = z.infer<typeof EvalRun>;
 
 // Review execution strategy (matches @devdigest/reviewer-core's ReviewStrategy):
 //  - single-pass: send the WHOLE diff in ONE model call (default)

@@ -47,6 +47,9 @@ import { scanCloneDocs } from '../adapters/clone-docs/index.js';
 import { BriefRepository } from '../modules/brief/repository.js';
 import { BriefService } from '../modules/brief/service.js';
 import { loadDiff } from '../modules/reviews/diff-loader.js';
+import { EvalRepository } from '../modules/eval/repository.js';
+import { EvalService } from '../modules/eval/service.js';
+import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 
 /**
@@ -105,6 +108,7 @@ export class Container {
   private _priorPrsService?: PriorPrsService;
   private _projectContextService?: ProjectContextService;
   private _briefService?: BriefService;
+  private _evalService?: EvalService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -260,6 +264,18 @@ export class Container {
       now: Date.now,
     });
     return this._briefService;
+  }
+
+  /** Eval pipeline (SPEC-03): curated cases per agent, snapshot runs scored in code. */
+  get evalService(): EvalService {
+    this._evalService ??= new EvalService({
+      store: new EvalRepository(this.db),
+      agents: this.agentsRepo,
+      parseDiff: parseUnifiedDiff,
+      llm: (provider) => this.llm(provider),
+      now: () => new Date(),
+    });
+    return this._evalService;
   }
 
   /**

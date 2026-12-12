@@ -1,0 +1,38 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  page: { padding: "24px 32px 44px", maxWidth: 1100, margin: "0 auto", display: "grid", gap: 20 } satisfies CSSProperties,
+  head: { display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" } satisfies CSSProperties,
+  h1: { fontSize: 22, fontWeight: 700, margin: 0, flex: 1, overflowWrap: "anywhere" } satisfies CSSProperties,
+  h2: { fontSize: 16, fontWeight: 700, margin: 0 } satisfies CSSProperties,
+  link: { color: "var(--accent)", fontSize: 13 } satisfies CSSProperties,
+  muted: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  metrics: { display: "flex", gap: 14, flexWrap: "wrap" } satisfies CSSProperties,
+  banner: {
+    padding: "12px 16px",
+    border: "1px solid var(--crit)",
+    borderRadius: 8,
+    background: "var(--crit-bg)",
+    fontSize: 13.5,
+    display: "grid",
+    gap: 4,
+  } satisfies CSSProperties,
+  table: { width: "100%", borderCollapse: "collapse", fontSize: 13 } satisfies CSSProperties,
+  th: { textAlign: "left", padding: "8px 10px", color: "var(--text-muted)", fontWeight: 600, borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
+  td: { padding: "8px 10px", borderBottom: "1px solid var(--border)", verticalAlign: "top" } satisfies CSSProperties,
+  bar: { display: "flex", alignItems: "center", gap: 10 } satisfies CSSProperties,
+  modalBody: { padding: "18px 24px", display: "grid", gap: 14, fontSize: 13.5 } satisfies CSSProperties,
+  diff: {
+    margin: 0,
+    border: "1px solid var(--border)",
+    borderRadius: 7,
+    maxHeight: 320,
+    overflow: "auto",
+    fontSize: 12.5,
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
+  diffLine: { display: "flex", gap: 8, padding: "0 10px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } satisfies CSSProperties,
+  caseBox: { border: "1px solid var(--border)", borderRadius: 8, padding: 12, display: "grid", gap: 8 } satisfies CSSProperties,
+  list: { margin: 0, paddingLeft: 18, display: "grid", gap: 4 } satisfies CSSProperties,
+  err: { color: "var(--crit)" } satisfies CSSProperties,
+} as const;

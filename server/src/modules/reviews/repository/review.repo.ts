@@ -55,11 +55,14 @@ export async function insertFindings(
   return rows;
 }
 
-/** Reviews for a PR (newest first), each with its findings. */
+/**
+ * Reviews for a PR (newest first), each with its findings. `evalCaseIds` maps a
+ * finding id to the eval case made from it (LEFT JOIN on `eval_cases`, REC1).
+ */
 export async function reviewsForPull(
   db: Db,
   prId: string,
-): Promise<{ review: ReviewRow; findings: FindingRow[] }[]> {
+): Promise<{ review: ReviewRow; findings: FindingRow[]; evalCaseIds: Map<string, string> }[]> {
   const reviews = await db
     .select()
     .from(t.reviews)
@@ -67,11 +70,19 @@ export async function reviewsForPull(
     .orderBy(desc(t.reviews.createdAt));
   if (reviews.length === 0) return [];
   const ids = reviews.map((r) => r.id);
-  const findings = await db.select().from(t.findings).where(inArray(t.findings.reviewId, ids));
-  return reviews.map((review) => ({
-    review,
-    findings: findings.filter((f) => f.reviewId === review.id),
-  }));
+  const rows = await db
+    .select({ finding: t.findings, evalCaseId: t.evalCases.id })
+    .from(t.findings)
+    .leftJoin(t.evalCases, eq(t.evalCases.sourceFindingId, t.findings.id))
+    .where(inArray(t.findings.reviewId, ids));
+  return reviews.map((review) => {
+    const own = rows.filter((r) => r.finding.reviewId === review.id);
+    return {
+      review,
+      findings: own.map((r) => r.finding),
+      evalCaseIds: new Map(own.flatMap((r) => (r.evalCaseId ? [[r.finding.id, r.evalCaseId] as const] : []))),
+    };
+  });
 }
 
 export async function getReview(db: Db, reviewId: string): Promise<ReviewRow | undefined> {
