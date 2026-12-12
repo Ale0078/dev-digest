@@ -14,3 +14,14 @@ export function errorTarget(err: unknown): { target: "diff" | "expectations"; me
       : undefined;
   return { target: field === "input_diff" ? "diff" : "expectations", message };
 }
+
+export type DiffLineKind = "meta" | "hunk" | "add" | "del" | "plain";
+
+/** Kind of one unified-diff line, by its prefix (file headers first, so "+++" is not an addition). */
+export function diffLineKind(line: string): DiffLineKind {
+  if (line.startsWith("---") || line.startsWith("+++")) return "meta";
+  if (line.startsWith("@@")) return "hunk";
+  if (line.startsWith("+")) return "add";
+  if (line.startsWith("-")) return "del";
+  return "plain";
+}

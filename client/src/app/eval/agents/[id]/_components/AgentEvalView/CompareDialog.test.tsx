@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import evalMessages from "../../../../../../../messages/en/eval.json";
 import { makeRun } from "@/components/eval/fixtures";
@@ -20,24 +20,28 @@ function setup(older = makeRun(), newer = makeRun()) {
 }
 
 describe("CompareDialog", () => {
-  it("shows each metric of both runs with the newer-minus-older change", () => {
+  it("shows each metric tile with both values and the newer-minus-older change", () => {
     setup(
-      makeRun({ id: "o", started_at: "2026-12-01T10:00:00Z", cost_usd: 0.1, metrics: { recall: 0.7 } }),
-      makeRun({ id: "n", started_at: "2026-12-02T10:00:00Z", cost_usd: 0.15, metrics: { recall: 0.8 } }),
+      makeRun({ id: "o", started_at: "2026-12-01T10:00:00Z", prompt_version: 1, cost_usd: 0.1, metrics: { recall: 0.7 } }),
+      makeRun({ id: "n", started_at: "2026-12-02T10:00:00Z", prompt_version: 2, cost_usd: 0.15, metrics: { recall: 0.8 } }),
     );
-    const row = screen.getByText("Recall").closest("tr") as HTMLElement;
+    const recall = within(screen.getByRole("group", { name: "Recall" }));
     // Expected: older 70%, newer 80%, change "+10pt" (the arguments were passed newer first).
-    expect(row).toHaveTextContent("70%");
-    expect(row).toHaveTextContent("80%");
-    expect(row).toHaveTextContent("+10pt");
+    expect(recall.getByText("70%")).toBeInTheDocument();
+    expect(recall.getByText("80%")).toBeInTheDocument();
+    expect(recall.getByText("+10pt")).toBeInTheDocument();
     // Expected: cost rose by $0.0500.
-    expect(screen.getByText("Cost").closest("tr")).toHaveTextContent("+$0.0500");
+    expect(within(screen.getByRole("group", { name: "Cost" })).getByText("+$0.0500")).toBeInTheDocument();
+    // Expected: the title names both prompt versions.
+    expect(screen.getByRole("dialog")).toHaveTextContent("v1 → v2");
   });
 
-  it("shows an em dash as the cost change when a cost is unknown", () => {
+  it("shows no cost change when a cost is unknown", () => {
     setup(makeRun({ started_at: "2026-12-01T10:00:00Z", cost_usd: null }), makeRun({ started_at: "2026-12-02T10:00:00Z" }));
-    // Expected: no change can be computed.
-    expect(screen.getByText("Cost").closest("tr")).toHaveTextContent("—");
+    const cost = within(screen.getByRole("group", { name: "Cost" }));
+    // Expected: the older cost is "—" and no signed change is shown.
+    expect(cost.getByText("—")).toBeInTheDocument();
+    expect(cost.queryByText(/^[+−]\$/)).toBeNull();
   });
 
   it("shows each run's model, prompt version and dataset version", () => {

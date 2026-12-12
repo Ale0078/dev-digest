@@ -38,8 +38,9 @@ describe("AgentEvalView", () => {
       run("r2", 2, { metrics: { recall: 0.82 } }),
       run("r1", 1, { metrics: { recall: 0.78 } }),
     ]);
-    // Expected: recall rose 4 points, shown as "+4pt".
-    expect(screen.getByText("+4pt vs previous run")).toBeInTheDocument();
+    // Expected: recall rose 4 points, shown as "+4pt" with the full phrase as its title.
+    const delta = screen.getByTitle("+4pt vs previous run");
+    expect(delta).toHaveTextContent("+4pt");
   });
 
   it("shows a banner naming each metric that dropped and by how much", () => {
@@ -47,8 +48,9 @@ describe("AgentEvalView", () => {
       run("r2", 2, { metrics: { precision: 0.91 } }),
       run("r1", 1, { metrics: { precision: 0.93 } }),
     ]);
-    // Expected: precision dropped 2 points and the banner says so.
-    expect(screen.getByRole("alert")).toHaveTextContent("Precision dropped 2pt");
+    // Expected: precision dipped 2 points on v2 and the banner says so.
+    expect(screen.getByRole("alert")).toHaveTextContent("Precision dipped 2pt");
+    expect(screen.getByRole("alert")).toHaveTextContent("on v2");
   });
 
   it("shows no banner when nothing dropped", () => {
@@ -73,11 +75,11 @@ describe("AgentEvalView", () => {
   it("lists runs newest first with model, prompt and dataset version", () => {
     setup([run("r1", 1, { model: "old-model" }), run("r2", 2, { model: "new-model" })]);
     const rows = screen.getAllByRole("row");
-    // Expected: the newest run is the first data row.
+    // Expected: the newest run is the first data row, with model and dataset in its meta line.
     expect(rows[1]).toHaveTextContent("new-model");
     expect(rows[2]).toHaveTextContent("old-model");
     expect(rows[1]).toHaveTextContent("v2");
-    expect(rows[1]).toHaveTextContent("v3");
+    expect(rows[1]).toHaveTextContent("dataset v3");
   });
 
   it("enables Compare only with exactly two runs selected", () => {
@@ -104,6 +106,28 @@ describe("AgentEvalView", () => {
     expect(row).toHaveTextContent("90%");
     expect(row).toHaveTextContent("100%");
     expect(row).toHaveTextContent("3/4");
+  });
+
+  it("shows how many runs are selected", () => {
+    setup([run("r3", 3), run("r2", 2)]);
+    const boxes = screen.getAllByRole("checkbox");
+    fireEvent.click(boxes[0]!);
+    fireEvent.click(boxes[1]!);
+    // Expected: the header says "2 selected".
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+  });
+
+  it("opens a run from its version button", () => {
+    const onRun = vi.fn();
+    mocks.runs = { data: { runs: [run("r2", 2)], trend: [] } };
+    render(
+      <NextIntlClientProvider locale="en" messages={{ eval: evalMessages, agents: agentsMessages }}>
+        <AgentEvalView agentId="agent-1" runId={null} onRun={onRun} />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open run v2" }));
+    // Expected: the run id goes to onRun.
+    expect(onRun).toHaveBeenCalledWith("r2");
   });
 
   it("takes the agent name from the agent, not from the runs", () => {

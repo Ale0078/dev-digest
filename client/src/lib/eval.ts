@@ -1,7 +1,13 @@
 /* lib/eval.ts — pure helpers for the eval pipeline screens (no I/O, no React).
    Two consumers: the agent editor Evals tab and the /eval pages. */
 import { z } from "zod";
-import type { EvalCase, EvalExpectation, EvalRun } from "@devdigest/shared";
+import type {
+  EvalCase,
+  EvalExpectation,
+  EvalRun,
+  EvalRunRecord,
+  EvalTrendPoint,
+} from "@devdigest/shared";
 
 /* Client-local copy of the `EvalExpectations` contract. `next build` cannot resolve the
    `.js` import specifiers inside `vendor/shared` for a runtime import (plan risk R2), so
@@ -132,3 +138,81 @@ export function formatRunTime(iso: string): string {
 
 /** Most recent runs shown on the dashboard (AC-75). */
 export const RECENT_RUNS_SHOWN = 20;
+
+/** Runs newest first by `started_at` (a copy; the input is not changed). */
+export function sortNewestFirst<T extends Pick<EvalRun, "started_at">>(runs: readonly T[] | null | undefined): T[] {
+  return [...(runs ?? [])].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+}
+
+/** Direction of a metric change, with the same rounding as `deltaPt`; null when unknown. */
+export function deltaDir(
+  newer: number | null | undefined,
+  older: number | null | undefined,
+): "up" | "down" | "flat" | null {
+  if (newer == null || older == null) return null;
+  const pts = Math.round((newer - older) * 100);
+  if (pts > 0) return "up";
+  if (pts < 0) return "down";
+  return "flat";
+}
+
+/** Recall of the finished runs of one agent, oldest to newest (dashboard sparkline). */
+export function doneRecallSeries(runs: readonly EvalRun[] | null | undefined, agentId: string): number[] {
+  const out: number[] = [];
+  for (const r of sortNewestFirst((runs ?? []).filter((x) => x.agent_id === agentId && x.status === "done")).reverse()) {
+    if (r.metrics.recall != null) out.push(r.metrics.recall);
+  }
+  return out;
+}
+
+export type CompleteTrendPoint = EvalTrendPoint & {
+  recall: number;
+  precision: number;
+  grounding_pass_rate: number;
+};
+
+/** Trend points whose three metrics are all known (the chart draws null as 0). */
+export function completeTrend(trend: readonly EvalTrendPoint[] | null | undefined): CompleteTrendPoint[] {
+  return (trend ?? []).filter(
+    (p): p is CompleteTrendPoint => p.recall != null && p.precision != null && p.grounding_pass_rate != null,
+  );
+}
+
+/** Lower bound of the trend chart: a tenth below the lowest value, never under 0; 0.6 with no points. */
+export function trendYMin(points: readonly CompleteTrendPoint[]): number {
+  if (points.length === 0) return 0.6;
+  const min = Math.min(...points.flatMap((p) => [p.recall, p.precision, p.grounding_pass_rate]));
+  return Math.max(0, Math.floor((min - 0.05) * 10) / 10);
+}
+
+/** Cases whose last run passed. */
+export function passingCount(cases: ReadonlyArray<{ last_result: string }>): number {
+  return cases.filter((c) => c.last_result === "passed").length;
+}
+
+export interface CaseRunResult {
+  status: "passed" | "failed" | "error";
+  expected: number;
+  got: number;
+  cost_usd: number | null;
+}
+
+/** Outcome of one case in a run: expected = `must_find` count, got = findings returned. */
+export function caseRunResult(run: EvalRunRecord | null | undefined, caseId: string): CaseRunResult | null {
+  const r = run?.results.find((x) => x.case_id === caseId);
+  if (!r) return null;
+  return {
+    status: r.status,
+    expected: r.expectations.filter((e) => e.kind === "must_find").length,
+    got: r.findings.length,
+    cost_usd: r.cost_usd,
+  };
+}
+
+/** Severity and category of the first `must_find` expectation that has a severity. */
+export function headlineExpectation(
+  c: Pick<EvalCase, "expectations">,
+): { severity: NonNullable<EvalExpectation["severity"]>; category: EvalExpectation["category"] } | null {
+  const e = c.expectations.find((x) => x.kind === "must_find" && x.severity);
+  return e && e.severity ? { severity: e.severity, category: e.category } : null;
+}

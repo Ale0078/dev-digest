@@ -6,16 +6,27 @@
 import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Button, EmptyState, ErrorState, Modal, Skeleton } from "@devdigest/ui";
+import { Badge, Button, EmptyState, ErrorState, Modal, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { Agent, EvalCase } from "@devdigest/shared";
 import { RunEvalControl } from "@/components/eval/RunEvalControl";
 import { MetricTile } from "@/components/eval/MetricTile";
-import { formatPct, latestDone } from "@/lib/eval";
+import { EVAL_METRICS } from "@/components/eval/metric-meta";
+import {
+  caseRunResult,
+  deltaDir,
+  deltaPt,
+  formatPct,
+  latestDone,
+  passingCount,
+  previousDone,
+  sortNewestFirst,
+} from "@/lib/eval";
 import {
   useAgentEvalCases,
   useAgentEvalRuns,
   useConfirmEvalCase,
   useDeleteEvalCase,
+  useEvalRun,
 } from "@/lib/hooks/eval";
 import { CaseRow } from "./CaseRow";
 import { s } from "./styles";
@@ -24,6 +35,8 @@ export function EvalsTab({ agent, onOpenCase }: { agent: Agent; onOpenCase: (id:
   const t = useTranslations("eval");
   const cases = useAgentEvalCases(agent.id);
   const runs = useAgentEvalRuns(agent.id);
+  const latest = React.useMemo(() => latestDone(sortNewestFirst(runs.data?.runs)), [runs.data]);
+  const latestRecord = useEvalRun(latest?.id);
   const confirm = useConfirmEvalCase();
   const del = useDeleteEvalCase();
   const [toDelete, setToDelete] = React.useState<EvalCase | null>(null);
@@ -42,38 +55,55 @@ export function EvalsTab({ agent, onOpenCase }: { agent: Agent; onOpenCase: (id:
   }
 
   const list = cases.data?.cases ?? [];
-  const latest = latestDone(runs.data?.runs);
+  const previous = latest ? previousDone(sortNewestFirst(runs.data?.runs), latest) : null;
+  const passed = passingCount(list);
 
   return (
     <div style={s.wrap}>
-      <div style={s.header}>
-        <h2 style={s.h2}>{t("evalsTab.metricsTitle")}</h2>
-        <span style={s.spacer} />
-        <Link href={`/eval/agents/${agent.id}`} style={s.link}>
-          {t("evalsTab.dashboardLink")}
-        </Link>
-        <RunEvalControl agentId={agent.id} />
-      </div>
-
-      {latest ? (
-        <>
+      <div>
+        <SectionLabel
+          icon="Gauge"
+          right={
+            <Link href={`/eval/agents/${agent.id}`} className="mono" style={s.link}>
+              {t("evalsTab.dashboardLink")}
+            </Link>
+          }
+        >
+          {t("evalsTab.metricsTitle")}
+        </SectionLabel>
+        {latest ? (
           <div style={s.metrics}>
-            <MetricTile label={t("metrics.recall")} value={formatPct(latest.metrics.recall)} />
-            <MetricTile label={t("metrics.precision")} value={formatPct(latest.metrics.precision)} />
-            <MetricTile label={t("metrics.grounding")} value={formatPct(latest.metrics.grounding_pass_rate)} />
+            {EVAL_METRICS.map((m) => {
+              const text = previous ? deltaPt(latest.metrics[m.field], previous.metrics[m.field]) : null;
+              return (
+                <MetricTile
+                  key={m.field}
+                  label={t(`metrics.${m.key}`)}
+                  value={formatPct(latest.metrics[m.field])}
+                  color={m.color}
+                  delta={text ? { text, dir: deltaDir(latest.metrics[m.field], previous!.metrics[m.field]) } : null}
+                  deltaTitle={text ? t("agentEval.vsPrevious", { delta: text }) : undefined}
+                />
+              );
+            })}
+            <MetricTile
+              label={t("evalsTab.casesPassedLabel")}
+              value={`${latest.metrics.cases_passed}/${latest.metrics.cases_total}`}
+            />
           </div>
-          <div style={s.muted}>
-            {t("evalsTab.casesPassed", { passed: latest.metrics.cases_passed, total: latest.metrics.cases_total })}
-          </div>
-        </>
-      ) : (
-        <div style={s.muted}>{t("evalsTab.noRun")}</div>
-      )}
+        ) : (
+          <div style={s.muted}>{t("evalsTab.noRun")}</div>
+        )}
+      </div>
 
       <div style={s.header}>
         <h2 style={s.h2}>{t("evalsTab.casesHeading")}</h2>
+        <Badge color="var(--ok)" bg="var(--ok-bg)">
+          {t("evalsTab.passing", { passed, total: list.length })}
+        </Badge>
         <span style={s.spacer} />
-        <Button kind="secondary" size="sm" icon="Plus" onClick={() => onOpenCase("new")}>
+        <RunEvalControl agentId={agent.id} kind="secondary" />
+        <Button kind="primary" size="sm" icon="Plus" onClick={() => onOpenCase("new")}>
           {t("evalsTab.newCase")}
         </Button>
       </div>
@@ -93,6 +123,7 @@ export function EvalsTab({ agent, onOpenCase }: { agent: Agent; onOpenCase: (id:
               key={c.id}
               c={c}
               result={c.last_result}
+              run={caseRunResult(latestRecord.data, c.id)}
               busy={confirm.isPending || del.isPending}
               onEdit={() => onOpenCase(c.id)}
               onConfirm={() => {

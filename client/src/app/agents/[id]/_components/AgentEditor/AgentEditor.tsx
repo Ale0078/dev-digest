@@ -38,11 +38,12 @@ export function AgentEditor({
       </div>
       <div style={s.body}>
         {tab === "evals" ? (
-          caseId ? (
-            <EvalCaseEditor agentId={agent.id} caseId={caseId} onClose={() => onCase?.(null)} />
-          ) : (
+          <>
             <EvalsTab agent={agent} onOpenCase={(id) => onCase?.(id)} />
-          )
+            {caseId && (
+              <EvalCaseEditor agentId={agent.id} agentName={agent.name} caseId={caseId} onClose={() => onCase?.(null)} />
+            )}
+          </>
         ) : tab === "skills" ? (
           <SkillsTab agent={agent} />
         ) : tab === "context" ? (

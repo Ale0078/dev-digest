@@ -4,10 +4,12 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@devdigest/ui";
+import { Button, SectionLabel } from "@devdigest/ui";
 import type { EvalRun } from "@devdigest/shared";
+import { MetricBar } from "@/components/eval/MetricBar";
+import { EVAL_METRICS } from "@/components/eval/metric-meta";
 import { formatCost } from "@/lib/format";
-import { formatPct, formatRunTime } from "@/lib/eval";
+import { formatRunTime, sortNewestFirst } from "@/lib/eval";
 import { s } from "./styles";
 
 export function RunHistoryTable({
@@ -21,74 +23,113 @@ export function RunHistoryTable({
 }) {
   const t = useTranslations("eval");
   const [picked, setPicked] = React.useState<string[]>([]);
-  const sorted = React.useMemo(() => [...runs].sort((a, b) => (a.started_at < b.started_at ? 1 : -1)), [runs]);
+  const sorted = React.useMemo(() => sortNewestFirst(runs), [runs]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const pair = picked.length === 2 ? sorted.filter((r) => picked.includes(r.id)) : [];
-  const cols = ["time", "status", "model", "version", "dataset", "recall", "precision", "grounding", "passed", "cost"] as const;
 
   return (
-    <div style={{ display: "grid", gap: 10 }}>
-      <div style={s.bar}>
-        <h2 style={s.h2}>{t("agentEval.history")}</h2>
-        <span style={{ flex: 1 }} />
-        <Button
-          kind="secondary"
-          size="sm"
-          disabled={pair.length !== 2}
-          onClick={() => pair[0] && pair[1] && onCompare(pair[0], pair[1])}
-        >
-          {t("agentEval.compare")}
-        </Button>
-      </div>
-      <table style={s.table}>
-        <thead>
-          <tr>
-            <th style={s.th} />
-            {cols.map((c) => (
-              <th key={c} style={s.th}>
-                {t(`agentEval.table.${c}`)}
-              </th>
-            ))}
-            <th style={s.th} />
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((r) => (
-            <tr key={r.id}>
-              <td style={s.td}>
-                <input
-                  type="checkbox"
-                  checked={picked.includes(r.id)}
-                  onChange={() => toggle(r.id)}
-                  aria-label={t("agentEval.selectRun", { when: formatRunTime(r.started_at) })}
-                />
-              </td>
-              <td style={s.td}>{formatRunTime(r.started_at)}</td>
-              <td style={s.td}>{t(`runStatus.${r.status}`)}</td>
-              <td style={s.td}>{r.model}</td>
-              <td style={s.td}>v{r.prompt_version}</td>
-              <td style={s.td}>v{r.dataset_version}</td>
-              <td style={s.td}>{formatPct(r.metrics.recall)}</td>
-              <td style={s.td}>{formatPct(r.metrics.precision)}</td>
-              <td style={s.td}>{formatPct(r.metrics.grounding_pass_rate)}</td>
-              <td style={s.td}>
-                {r.metrics.cases_passed}/{r.metrics.cases_total}
-                {r.status === "partial" && (
-                  <div style={s.muted}>
-                    {t("agentEval.scored", { scored: r.metrics.cases_scored, total: r.metrics.cases_total })}
-                  </div>
-                )}
-              </td>
-              <td style={s.td}>{formatCost(r.cost_usd)}</td>
-              <td style={s.td}>
-                <Button kind="ghost" size="sm" onClick={() => onOpen(r.id)}>
-                  {t("agentEval.openRun")}
-                </Button>
-              </td>
+    <div>
+      <SectionLabel
+        icon="History"
+        right={
+          <Button
+            kind="primary"
+            size="sm"
+            icon="GitBranch"
+            disabled={pair.length !== 2}
+            onClick={() => pair[0] && pair[1] && onCompare(pair[0], pair[1])}
+          >
+            {t("agentEval.compare")}
+          </Button>
+        }
+      >
+        <span style={s.barLabel}>
+          {t("agentEval.history")}
+          {picked.length > 0 && (
+            <span style={{ ...s.muted, textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>
+              {t("agentEval.selected", { count: picked.length })}
+            </span>
+          )}
+        </span>
+      </SectionLabel>
+      <div style={s.tableCard}>
+        <table style={s.table}>
+          <thead>
+            <tr>
+              <th style={s.th} />
+              <th style={s.th}>{t("agentEval.table.time")}</th>
+              <th style={s.th}>{t("agentEval.table.version")}</th>
+              {EVAL_METRICS.map((m) => (
+                <th key={m.key} style={s.th}>
+                  {t(`agentEval.table.${m.key}`)}
+                </th>
+              ))}
+              <th style={s.th}>{t("agentEval.table.passed")}</th>
+              <th style={s.th}>{t("agentEval.table.cost")}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {sorted.map((r) => {
+              const when = formatRunTime(r.started_at);
+              return (
+                <tr key={r.id}>
+                  <td style={s.td}>
+                    <input
+                      type="checkbox"
+                      checked={picked.includes(r.id)}
+                      onChange={() => toggle(r.id)}
+                      aria-label={t("agentEval.selectRun", { when })}
+                      style={{ accentColor: "var(--accent)" }}
+                    />
+                  </td>
+                  <td style={s.td}>
+                    <div className="mono" style={{ fontSize: 12.5 }}>
+                      {when}
+                    </div>
+                    <div style={s.muted}>
+                      {t("agentEval.runMeta", {
+                        status: t(`runStatus.${r.status}`),
+                        model: r.model,
+                        dataset: r.dataset_version,
+                      })}
+                      {r.status === "partial" && (
+                        <>
+                          {" · "}
+                          <span>
+                            {t("agentEval.scored", { scored: r.metrics.cases_scored, total: r.metrics.cases_total })}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                  <td style={s.td}>
+                    <Button
+                      kind="tertiary"
+                      size="sm"
+                      aria-label={t("agentEval.openRun", { version: r.prompt_version })}
+                      onClick={() => onOpen(r.id)}
+                      style={{ color: "var(--accent)" }}
+                    >
+                      v{r.prompt_version}
+                    </Button>
+                  </td>
+                  {EVAL_METRICS.map((m) => (
+                    <td key={m.key} style={s.td}>
+                      <MetricBar value={r.metrics[m.field]} color={m.color} />
+                    </td>
+                  ))}
+                  <td style={{ ...s.td, fontWeight: 600 }}>
+                    {r.metrics.cases_passed}/{r.metrics.cases_total}
+                  </td>
+                  <td className="mono" style={{ ...s.td, fontSize: 12.5 }}>
+                    {formatCost(r.cost_usd)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

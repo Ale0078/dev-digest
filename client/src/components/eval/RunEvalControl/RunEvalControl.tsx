@@ -12,7 +12,13 @@ import { anyRunning } from "@/lib/eval";
 import { useAgentEvalCases, useAgentEvalRuns, useStartEvalRun } from "@/lib/hooks/eval";
 import { RunProgress } from "../RunProgress";
 
-export function RunEvalControl({ agentId }: { agentId: string }) {
+export function RunEvalControl({
+  agentId,
+  kind = "primary",
+}: {
+  agentId: string;
+  kind?: "primary" | "secondary";
+}) {
   const t = useTranslations("eval");
   const cases = useAgentEvalCases(agentId);
   const runs = useAgentEvalRuns(agentId);
@@ -39,7 +45,7 @@ export function RunEvalControl({ agentId }: { agentId: string }) {
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
       <Button
-        kind="primary"
+        kind={kind}
         size="sm"
         icon="Play"
         disabled={blocked || anyRunning(list)}

@@ -6,11 +6,11 @@
 import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { ErrorState, Skeleton } from "@devdigest/ui";
+import { Badge, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { EvalRun } from "@devdigest/shared";
 import { AppShell } from "@/components/app-shell";
 import { RunEvalControl } from "@/components/eval/RunEvalControl";
-import { latestDone, metricDrops, previousDone } from "@/lib/eval";
+import { latestDone, metricDrops, previousDone, sortNewestFirst } from "@/lib/eval";
 import { useAgent } from "@/lib/hooks/agents";
 import { useAgentEvalRuns } from "@/lib/hooks/eval";
 import { CompareDialog } from "./CompareDialog";
@@ -36,22 +36,31 @@ export function AgentEvalView({
   const agent = useAgent(agentId);
   const [pair, setPair] = React.useState<[EvalRun, EvalRun] | null>(null);
 
-  const runs = React.useMemo(
-    () => [...(q.data?.runs ?? [])].sort((a, b) => (a.started_at < b.started_at ? 1 : -1)),
-    [q.data],
-  );
+  const runs = React.useMemo(() => sortNewestFirst(q.data?.runs), [q.data]);
   const latest = latestDone(runs);
   const previous = latest ? previousDone(runs, latest) : null;
   const name = agent.data?.name ?? "";
+  const model = latest?.model ?? agent.data?.model;
 
   return (
     <AppShell crumb={[{ label: ta("list.breadcrumbLab") }, { label: t("dashboard.title"), href: "/eval" }, { label: name || "…" }]}>
       <div style={s.page}>
+        <Link href="/eval" style={s.back}>
+          <Icon.ChevronLeft size={14} aria-hidden />
+          {t("agentEval.allAgents")}
+        </Link>
         <div style={s.head}>
-          <Link href="/eval" style={s.link}>
-            {t("agentEval.allAgents")}
-          </Link>
-          <h1 style={s.h1}>{t("agentEval.title", { name })}</h1>
+          <div style={s.headMain}>
+            <div style={s.titleRow}>
+              <h1 style={s.h1}>{name}</h1>
+              {model && <Badge mono>{model}</Badge>}
+            </div>
+            {runs.length > 0 && (
+              <p style={s.subtitle}>
+                {t("agentEval.subtitle", { runs: runs.length, cases: runs[0]?.metrics.cases_total ?? 0 })}
+              </p>
+            )}
+          </div>
           <RunEvalControl agentId={agentId} />
         </div>
 
@@ -67,9 +76,8 @@ export function AgentEvalView({
           <div style={s.muted}>{t("agentEval.noRuns")}</div>
         ) : (
           <>
-            <RegressionBanner drops={metricDrops(latest, previous)} />
-            {latest && <MetricCards latest={latest} previous={previous} />}
-            <h2 style={s.h2}>{t("agentEval.trend")}</h2>
+            {latest && <RegressionBanner drops={metricDrops(latest, previous)} version={latest.prompt_version} />}
+            {latest && <MetricCards latest={latest} previous={previous} trend={q.data?.trend ?? []} />}
             <TrendChart trend={q.data?.trend ?? []} />
             <RunHistoryTable runs={runs} onCompare={(a, b) => setPair([a, b])} onOpen={(id) => onRun(id)} />
           </>

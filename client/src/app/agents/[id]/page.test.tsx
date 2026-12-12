@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { Agent } from "@devdigest/shared";
 import agentsMessages from "../../../../messages/en/agents.json";
@@ -41,6 +41,7 @@ vi.mock("../../../lib/hooks/agents", () => ({
 vi.mock("@/lib/hooks/eval", () => ({
   useAgentEvalCases: () => ({ data: { dataset_version: 0, cases: [] }, isLoading: false, isError: false }),
   useAgentEvalRuns: () => ({ data: { runs: [], trend: [] } }),
+  useEvalRun: () => ({ data: undefined }),
   useConfirmEvalCase: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteEvalCase: () => ({ mutate: vi.fn(), isPending: false }),
   useStartEvalRun: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -75,8 +76,9 @@ describe("agent editor page", () => {
   it("shows the case editor when ?case=new is present", () => {
     nav.query = "tab=evals&case=new";
     renderPage();
-    // Expected: ?case=new opens the new-case form.
-    expect(screen.getByRole("heading", { name: "New eval case" })).toBeInTheDocument();
+    // Expected: ?case=new opens the new-case form in a dialog, over the Evals tab.
+    expect(within(screen.getByRole("dialog")).getByText("New eval case")).toBeInTheDocument();
+    expect(screen.getByText("Eval cases")).toBeInTheDocument();
   });
 
   it("falls back to Config for an unknown tab", () => {

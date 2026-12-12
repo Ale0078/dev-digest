@@ -32,17 +32,14 @@
     "failed": "Could not start the eval run"
   },
   "evalsTab": {
-    "metricsTitle": "Latest eval run",
+    "metricsTitle": "Eval metrics",
     "noRun": "No finished eval run yet.",
-    "casesPassed": "{passed}/{total} cases passed",
     "dashboardLink": "View full dashboard →",
     "casesHeading": "Eval cases",
     "newCase": "New eval case",
     "loading": "Loading eval cases…",
     "emptyTitle": "No eval cases yet",
     "emptyBody": "Eval cases come from accepted or dismissed findings, or from “New eval case”.",
-    "edit": "Edit",
-    "delete": "Delete",
     "confirm": "Confirm",
     "deleteTitle": "Delete eval case",
     "deleteBody": "Delete “{name}”? Past runs keep their snapshot of it.",
@@ -50,19 +47,23 @@
     "cancel": "Cancel",
     "loadFailed": "Could not load the eval cases",
     "retry": "Retry",
-    "actionFailed": "The eval case action failed"
+    "actionFailed": "The eval case action failed",
+    "casesPassedLabel": "Cases passed",
+    "passing": "{passed} / {total} passing",
+    "expectedGot": "expected {expected, plural, one {# finding} other {# findings}}, got {got}",
+    "editCase": "Edit {name}",
+    "deleteCase": "Delete {name}"
   },
   "caseEditor": {
     "newTitle": "New eval case",
     "editTitle": "Eval case · {name}",
-    "back": "← Back to eval cases",
     "loading": "Loading eval case…",
     "nameLabel": "Name",
     "diffLabel": "Diff",
     "diffPlaceholder": "diff --git a/src/config.ts b/src/config.ts\n--- a/src/config.ts\n+++ b/src/config.ts\n@@ -10,6 +10,7 @@\n+  stripeKey: \"sk_live_...\"",
     "prTitleLabel": "PR title",
     "prBodyLabel": "PR body",
-    "expectationsLabel": "Expectations (JSON)",
+    "expectationsLabel": "Expected output",
     "validJson": "valid JSON",
     "invalidJson": "invalid JSON",
     "schemaError": "{message} (at {path})",
@@ -71,7 +72,16 @@
     "save": "Save",
     "saving": "Saving…",
     "saveFailed": "Could not save the eval case",
-    "loadFailed": "Could not load the eval case"
+    "loadFailed": "Could not load the eval case",
+    "subtitle": "{agent} · simulate a PR and assert the expected output",
+    "inputLabel": "Input",
+    "tabDiff": "Diff",
+    "tabPrMeta": "PR meta",
+    "cancel": "Cancel",
+    "lastRunPassed": "Last run passed",
+    "lastRunFailed": "Last run failed",
+    "lastRunError": "Last run errored",
+    "neverRun": "Never run"
   },
   "dashboard": {
     "title": "Eval Dashboard",
@@ -81,55 +91,53 @@
     "emptyTitle": "No eval runs yet",
     "emptyBody": "Run an agent's eval cases to see results here.",
     "emptyLink": "Go to Agents",
-    "cardRun": "run {when}",
-    "cardPassed": "{passed}/{total} cases passed",
-    "recentRuns": "Recent runs",
+    "recentRuns": "Recent eval runs · all agents",
     "table": {
       "agent": "Agent",
       "time": "Run time",
-      "version": "Prompt",
+      "version": "Version",
       "status": "Status",
       "recall": "Recall",
       "precision": "Precision",
       "grounding": "Grounding",
       "passed": "Passed"
-    }
+    },
+    "subtitle": "Regression harness across all reviewer agents · pick an agent to see its runs",
+    "agents": "Agents",
+    "cardLine": "Last run v{version} · {when} · {passed}/{total} pass"
   },
   "agentEval": {
-    "title": "{name} · evals",
-    "allAgents": "← All agents",
+    "allAgents": "All agents",
     "loading": "Loading eval runs…",
     "loadFailed": "Could not load this agent's eval runs",
     "retry": "Retry",
     "noRuns": "No eval runs yet.",
-    "regression": "Regression since the previous done run",
-    "drop": "{metric} dropped {pts}pt",
     "vsPrevious": "{delta} vs previous run",
     "trend": "Metric trend",
-    "history": "Run history",
+    "history": "Recent runs",
     "compare": "Compare",
     "selectRun": "Select run {when}",
     "scored": "{scored}/{total} scored",
     "table": {
-      "time": "Run time",
-      "status": "Status",
-      "model": "Model",
-      "version": "Prompt version",
-      "dataset": "Dataset version",
+      "time": "Ran at",
+      "version": "Version",
       "recall": "Recall",
       "precision": "Precision",
-      "grounding": "Grounding",
-      "passed": "Passed",
+      "grounding": "Ground.",
+      "passed": "Pass",
       "cost": "Cost"
     },
-    "openRun": "Open"
+    "openRun": "Open run v{version}",
+    "subtitle": "Regression harness · {runs, plural, one {# run} other {# runs}} on the {cases}-case set",
+    "dropHead": "{metric} dipped {pts}pt",
+    "dropTail": "on v{version}",
+    "selected": "{count} selected",
+    "runMeta": "{status} · {model} · dataset v{dataset}"
   },
   "compare": {
-    "title": "Compare runs",
+    "title": "Compare runs · v{from} → v{to}",
     "older": "Older run",
     "newer": "Newer run",
-    "metric": "Metric",
-    "delta": "Change",
     "cost": "Cost",
     "model": "Model",
     "promptVersion": "Prompt version",
@@ -139,7 +147,10 @@
     "added": "added",
     "removed": "removed",
     "unchanged": "unchanged",
-    "close": "Close"
+    "close": "Close",
+    "subtitle": "Old prompt vs new — metric deltas and prompt diff on the {cases}-case set",
+    "legendOld": "v{version} (old)",
+    "legendNew": "v{version} (new)"
   },
   "runDetail": {
     "title": "Run detail",
@@ -160,5 +171,10 @@
     },
     "error": "Error: {message}",
     "summary": "{recall} recall · {precision} precision · {grounding} grounding · {invalid} invalid citations · {unlabeled} unlabeled findings"
+  },
+  "metricsShort": {
+    "recall": "Recall",
+    "precision": "Prec.",
+    "grounding": "Ground."
   }
 }

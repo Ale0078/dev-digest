@@ -43,6 +43,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
 
+### 2026-12-12 · `@devdigest/ui` charts and cards: `Sparkline` needs 2 points, `LineChart` draws null as 0, `MetricCard` cannot show a "pt" delta
+**What:** `Sparkline` (`vendor/ui/charts/Sparkline.tsx`) divides by `data.length - 1`, so one point gives NaN coordinates: render it only with at least 2 points. `LineChart` has no legend and turns a missing value into 0 (`s.data[i] ?? 0`), so drop incomplete trend points first (`completeTrend` in `lib/eval.ts`) and pass `w` (default max width is 620). `MetricCard` prints `Math.abs(delta).toFixed(2)`, which cannot show "+4pt" or a coloured value, so the eval screens use their own `components/eval/MetricTile`. In jsdom tests every lucide icon is also an `svg`: detect a sparkline with `querySelector("svg circle")`, not `svg` or `svg path`. **Why it matters:** These show up as a blank or NaN chart in the browser while tests stay green. **Where:** `client/src/components/eval/MetricTile/MetricTile.tsx`, `client/src/app/eval/agents/[id]/_components/AgentEvalView/TrendChart.tsx`
+
 ### 2026-12-12 · `@devdigest/ui` Modal has no portal; a muted ancestor makes it translucent
 **What:** `Modal` (`vendor/ui/kit/Modal.tsx`) renders inline (`position: fixed`), so it inherits `opacity` and the stacking context of its parent. A dialog mounted inside a decided `FindingCard` (`opacity: 0.6`) showed page content through it. Fix without touching `vendor/**`: wrap it in `createPortal(<Modal …/>, document.body)` inside the dialog component, guarded by `typeof document === "undefined"`. RTL `screen` queries still find it. **Why it matters:** Any Modal mounted under an ancestor with opacity/transform/filter breaks the same way. **Where:** `client/src/app/repos/[repoId]/pulls/[number]/_components/EvalCaseFromFindingDialog/EvalCaseFromFindingDialog.tsx`
 

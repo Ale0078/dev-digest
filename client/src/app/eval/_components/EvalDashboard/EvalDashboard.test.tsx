@@ -26,19 +26,31 @@ function setup(q: Record<string, unknown>) {
 }
 
 describe("EvalDashboard", () => {
-  it("shows one card per agent with its name, model, version, passed cases and metrics", () => {
+  it("shows one row per agent with its name, model, last run line and the three metrics", () => {
     const last = makeRun({ prompt_version: 5, metrics: { recall: 0.8, precision: 0.9, grounding_pass_rate: 1, cases_passed: 3, cases_total: 4 } });
     setup({ data: { agents: [{ agent_id: "a1", agent_name: "Sec", model: "gpt-4.1", last_run: last }], recent_runs: [last] } });
     const card = screen.getByRole("link", { name: /Sec/ });
-    // Expected: the card opens the agent's eval page.
+    // Expected: the row opens the agent's eval page.
     expect(card).toHaveAttribute("href", "/eval/agents/a1");
-    // Expected: the card shows model, prompt version, passed/total and the three metrics.
+    // Expected: the row shows model, "Last run v5", passed/total and the three percentages.
     expect(card).toHaveTextContent("gpt-4.1");
-    expect(card).toHaveTextContent("v5");
-    expect(card).toHaveTextContent("3/4 cases passed");
-    expect(card).toHaveTextContent("Recall: 80%");
-    expect(card).toHaveTextContent("Precision: 90%");
-    expect(card).toHaveTextContent("Grounding pass rate: 100%");
+    expect(card).toHaveTextContent("Last run v5");
+    expect(card).toHaveTextContent("3/4 pass");
+    expect(card).toHaveTextContent("80%");
+    expect(card).toHaveTextContent("90%");
+    expect(card).toHaveTextContent("100%");
+  });
+
+  it("draws the recall sparkline only with two done runs of the agent in recent runs", () => {
+    const newer = makeRun({ id: "n", started_at: "2026-12-02T10:00:00.000Z" });
+    const older = makeRun({ id: "o", started_at: "2026-12-01T10:00:00.000Z" });
+    setup({ data: { agents: [{ agent_id: "agent-1", agent_name: "Sec", model: "m", last_run: newer }], recent_runs: [newer, older] } });
+    // Expected: two points draw an svg inside the row.
+    expect(screen.getByRole("link", { name: /Sec/ }).querySelector("svg circle")).not.toBeNull();
+    cleanup();
+    setup({ data: { agents: [{ agent_id: "agent-1", agent_name: "Sec", model: "m", last_run: newer }], recent_runs: [newer] } });
+    // Expected: one point draws no sparkline path.
+    expect(screen.getByRole("link", { name: /Sec/ }).querySelector("svg circle")).toBeNull();
   });
 
   it("shows k/N cases on the card of a running agent", () => {
@@ -53,6 +65,16 @@ describe("EvalDashboard", () => {
     setup({ data: { agents: [{ agent_id: "a1", agent_name: "Sec", model: "m", last_run: runs[0] }], recent_runs: runs } });
     // Expected: header row + 20 data rows.
     expect(screen.getAllByRole("row")).toHaveLength(21);
+  });
+
+  it("shows the status word and passed/total in a recent run row", () => {
+    const run = makeRun({ status: "partial", metrics: { cases_passed: 2, cases_total: 5 } });
+    setup({ data: { agents: [{ agent_id: "a1", agent_name: "Sec", model: "m", last_run: run }], recent_runs: [run] } });
+    const row = screen.getAllByRole("row")[1]!;
+    // Expected: the row carries the status word, three percentages and passed/total.
+    expect(row).toHaveTextContent("partial");
+    expect(row).toHaveTextContent("80%");
+    expect(row).toHaveTextContent("2/5");
   });
 
   it("shows an empty state with a link to Agents when there are no runs", () => {

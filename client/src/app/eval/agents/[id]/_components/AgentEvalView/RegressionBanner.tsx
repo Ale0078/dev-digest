@@ -3,6 +3,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
+import { Icon } from "@devdigest/ui";
 import type { DroppedMetric } from "@/lib/eval";
 import { s } from "./styles";
 
@@ -12,14 +13,25 @@ const KEY: Record<DroppedMetric, "recall" | "precision" | "grounding"> = {
   grounding_pass_rate: "grounding",
 };
 
-export function RegressionBanner({ drops }: { drops: Array<{ metric: DroppedMetric; pts: number }> }) {
+export function RegressionBanner({
+  drops,
+  version,
+}: {
+  drops: Array<{ metric: DroppedMetric; pts: number }>;
+  version: number;
+}) {
   const t = useTranslations("eval");
   if (drops.length === 0) return null;
   return (
     <div role="alert" style={s.banner}>
-      <strong>{t("agentEval.regression")}</strong>
       {drops.map((d) => (
-        <span key={d.metric}>{t("agentEval.drop", { metric: t(`metrics.${KEY[d.metric]}`), pts: d.pts })}</span>
+        <div key={d.metric} style={s.bannerLine}>
+          <Icon.AlertTriangle size={16} style={{ color: "var(--warn)" }} aria-hidden />
+          <span>
+            <strong>{t("agentEval.dropHead", { metric: t(`metrics.${KEY[d.metric]}`), pts: d.pts })}</strong>{" "}
+            {t("agentEval.dropTail", { version })}
+          </span>
+        </div>
       ))}
     </div>
   );

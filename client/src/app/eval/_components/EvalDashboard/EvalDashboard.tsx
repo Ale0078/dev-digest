@@ -5,7 +5,7 @@
 import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
+import { EmptyState, ErrorState, SectionLabel, Skeleton } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { useEvalDashboard } from "@/lib/hooks/eval";
 import { AgentCard } from "./AgentCard";
@@ -22,7 +22,10 @@ export function EvalDashboard() {
   return (
     <AppShell crumb={[{ label: ta("list.breadcrumbLab") }, { label: t("dashboard.title") }]}>
       <div style={s.page}>
-        <h1 style={s.h1}>{t("dashboard.title")}</h1>
+        <div>
+          <h1 style={s.h1}>{t("dashboard.title")}</h1>
+          <p style={s.subtitle}>{t("dashboard.subtitle")}</p>
+        </div>
         {q.isLoading ? (
           <Skeleton height={160} />
         ) : q.isError ? (
@@ -40,13 +43,18 @@ export function EvalDashboard() {
           </>
         ) : data ? (
           <>
-            <div style={s.grid}>
-              {data.agents.map((a) => (
-                <AgentCard key={a.agent_id} item={a} />
-              ))}
-            </div>
-            <h2 style={s.h2}>{t("dashboard.recentRuns")}</h2>
-            <RecentRunsTable runs={data.recent_runs} />
+            <section>
+              <SectionLabel icon="Cpu">{t("dashboard.agents")}</SectionLabel>
+              <div style={s.list}>
+                {data.agents.map((a) => (
+                  <AgentCard key={a.agent_id} item={a} recentRuns={data.recent_runs} />
+                ))}
+              </div>
+            </section>
+            <section>
+              <SectionLabel icon="History">{t("dashboard.recentRuns")}</SectionLabel>
+              <RecentRunsTable runs={data.recent_runs} />
+            </section>
           </>
         ) : null}
       </div>

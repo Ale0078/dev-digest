@@ -1,7 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
   ExpectationsSchema,
+  caseRunResult,
+  completeTrend,
+  deltaDir,
   deltaPt,
+  doneRecallSeries,
+  headlineExpectation,
+  passingCount,
+  sortNewestFirst,
+  trendYMin,
   expectationKinds,
   formatPct,
   latestDone,
@@ -11,7 +19,7 @@ import {
   progressLabel,
 } from "./eval";
 import { EvalExpectations } from "@devdigest/shared";
-import { makeCase, makeRun } from "@/components/eval/fixtures";
+import { makeCase, makeResult, makeRunRecord, makeRun } from "@/components/eval/fixtures";
 
 describe("formatPct", () => {
   it("shows an em dash for an undefined ratio", () => {
@@ -151,5 +159,123 @@ describe("ExpectationsSchema", () => {
   it.each(samples.map((x, i) => [i, x] as const))("sample %i gets the same verdict as the shared contract", (_i, x) => {
     // Expected: the client-local schema accepts exactly what the shared contract accepts.
     expect(ExpectationsSchema.safeParse(x).success).toBe(EvalExpectations.safeParse(x).success);
+  });
+});
+
+describe("sortNewestFirst", () => {
+  it("orders by started_at descending without changing the input", () => {
+    const a = makeRun({ id: "a", started_at: "2026-12-01T10:00:00.000Z" });
+    const b = makeRun({ id: "b", started_at: "2026-12-02T10:00:00.000Z" });
+    const input = [a, b];
+    // Expected: the newer run comes first and the input array keeps its order.
+    expect(sortNewestFirst(input).map((r) => r.id)).toEqual(["b", "a"]);
+    expect(input.map((r) => r.id)).toEqual(["a", "b"]);
+  });
+
+  it("returns an empty list for null", () => {
+    // Expected: null input gives an empty list.
+    expect(sortNewestFirst(null)).toEqual([]);
+  });
+});
+
+describe("deltaDir", () => {
+  it("returns up, down and flat with the deltaPt rounding", () => {
+    // Expected: 0.82 vs 0.78 is up, 0.9 vs 0.92 is down, 0.801 vs 0.8 rounds to flat.
+    expect(deltaDir(0.82, 0.78)).toBe("up");
+    expect(deltaDir(0.9, 0.92)).toBe("down");
+    expect(deltaDir(0.801, 0.8)).toBe("flat");
+  });
+
+  it("returns null when a side is unknown", () => {
+    // Expected: an unknown value has no direction.
+    expect(deltaDir(null, 0.8)).toBeNull();
+  });
+});
+
+describe("doneRecallSeries", () => {
+  it("lists recall of done runs of the agent oldest to newest", () => {
+    const runs = [
+      makeRun({ id: "3", started_at: "2026-12-03T00:00:00.000Z", metrics: { recall: 0.9 } }),
+      makeRun({ id: "2", started_at: "2026-12-02T00:00:00.000Z", metrics: { recall: 0.7 } }),
+      makeRun({ id: "x", started_at: "2026-12-02T12:00:00.000Z", agent_id: "other", metrics: { recall: 0.1 } }),
+      makeRun({ id: "r", started_at: "2026-12-02T13:00:00.000Z", status: "running", metrics: { recall: 0.2 } }),
+    ];
+    // Expected: only done runs of agent-1, oldest first.
+    expect(doneRecallSeries(runs, "agent-1")).toEqual([0.7, 0.9]);
+  });
+
+  it("skips runs with an unknown recall", () => {
+    // Expected: a null recall is left out.
+    expect(doneRecallSeries([makeRun({ metrics: { recall: null } })], "agent-1")).toEqual([]);
+  });
+});
+
+describe("completeTrend and trendYMin", () => {
+  const point = (recall: number | null, precision: number | null, g: number | null) => ({
+    run_id: "r",
+    started_at: "2026-12-01T00:00:00.000Z",
+    recall,
+    precision,
+    grounding_pass_rate: g,
+  });
+
+  it("drops points with a null metric", () => {
+    // Expected: only the complete point stays.
+    expect(completeTrend([point(0.8, 0.9, 1), point(null, 0.9, 1)])).toHaveLength(1);
+  });
+
+  it("derives the lower bound from the lowest value", () => {
+    // Expected: 0.78 gives 0.7 and 0.2 gives 0.1.
+    expect(trendYMin(completeTrend([point(0.78, 0.9, 1)]))).toBe(0.7);
+    expect(trendYMin(completeTrend([point(0.2, 0.9, 1)]))).toBe(0.1);
+  });
+
+  it("falls back to 0.6 with no points", () => {
+    // Expected: an empty trend uses 0.6.
+    expect(trendYMin([])).toBe(0.6);
+  });
+});
+
+describe("passingCount", () => {
+  it("counts cases that passed last run", () => {
+    // Expected: 2 of 3 cases passed.
+    expect(passingCount([{ last_result: "passed" }, { last_result: "failed" }, { last_result: "passed" }])).toBe(2);
+  });
+
+  it("is 0 for an empty list", () => {
+    // Expected: no cases means 0.
+    expect(passingCount([])).toBe(0);
+  });
+});
+
+describe("caseRunResult", () => {
+  it("reads status, expected, got and cost of the case", () => {
+    const run = makeRunRecord({ results: [makeResult({ case_id: "case-1", cost_usd: 0.02 })] });
+    // Expected: 1 must_find expectation, 0 findings, status passed.
+    expect(caseRunResult(run, "case-1")).toEqual({ status: "passed", expected: 1, got: 0, cost_usd: 0.02 });
+  });
+
+  it("returns null when the case is not in the run", () => {
+    // Expected: a missing case or run gives null.
+    expect(caseRunResult(makeRunRecord(), "missing")).toBeNull();
+    expect(caseRunResult(undefined, "case-1")).toBeNull();
+  });
+});
+
+describe("headlineExpectation", () => {
+  it("returns severity and category of the first must_find with a severity", () => {
+    const c = makeCase({
+      expectations: [
+        { kind: "must_find", file: "a.ts", start_line: 1, end_line: 1 },
+        { kind: "must_find", file: "a.ts", start_line: 2, end_line: 2, severity: "CRITICAL", category: "security" },
+      ],
+    });
+    // Expected: the second expectation is the headline.
+    expect(headlineExpectation(c)).toEqual({ severity: "CRITICAL", category: "security" });
+  });
+
+  it("returns null when no expectation has a severity", () => {
+    // Expected: the default fixture has no severity.
+    expect(headlineExpectation(makeCase())).toBeNull();
   });
 });
