@@ -12,6 +12,9 @@ Written via the `engineering-insights` skill — see `.claude/skills/engineering
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-12 · Prompt-format changes go in `run.ts` behind an opt-in `PromptParts` flag
+**What:** Both production paths (`reviews/run-executor.ts`, `eval/executor.ts`) call `reviewPullRequest`; `assemblePrompt` has no production direct callers, only server tests (`prompt-structured`, `prompt-callers`, `adapters`). The line-number gutter is rendered in `run.ts` (after `sliceDiff`, so map-reduce chunks are numbered too) and `PromptParts.numberedDiff` adds `DIFF_LINE_NUMBERS_RULE`. Grounding keeps using the raw `input.diff`. **Why it matters:** Putting the change in `assemblePrompt` unconditionally would alter those tests' output; with the flag off, output stays byte-identical. Eval runs before and after the gutter are not comparable. **Where:** `reviewer-core/src/review/run.ts`, `reviewer-core/src/review/numbered-diff.ts` (`renderNumberedDiff`), `reviewer-core/src/prompt.ts`
+
 ### 2026-12-05 · "Exactly one LLM call" is ambiguous with `completeStructured`
 **What:** `completeStructured` in `reviewer-core/src/llm/openrouter.ts` re-asks the model up to `maxRetries` (default 2) when the output fails the schema and returns `attempts`; the OpenAI SDK transport adds its own 2 retries. SPEC-02 (PR Brief) defines "one call" as one `completeStructured` invocation, with `attempts` logged and stored. **Why it matters:** Any spec or test that counts model calls must say whether schema re-asks count; `MockLLMProvider.calls` counts invocations, not attempts. **Where:** `reviewer-core/src/llm/openrouter.ts`, `specs/SPEC-02-pr-brief.md` (D6)
 

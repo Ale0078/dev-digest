@@ -107,3 +107,24 @@ describe('assemblePrompt — ## Project context documents', () => {
     );
   });
 });
+
+describe('assemblePrompt — numberedDiff (DIFF LINE NUMBERS rule)', () => {
+  it('adds the rule before the injection guard, in the system message and assembly.system', () => {
+    const { messages, assembly } = assemblePrompt({ system: 'S', diff: 'D', numberedDiff: true });
+    const sys = messages[0]!.content;
+    // Expected: the system message carries the rule, placed before the injection guard.
+    expect(sys.indexOf('DIFF LINE NUMBERS')).toBeGreaterThan(-1);
+    expect(sys.indexOf('DIFF LINE NUMBERS')).toBeLessThan(sys.indexOf('SECURITY'));
+    // Expected: the trace system text carries it too.
+    expect(assembly.system).toContain('DIFF LINE NUMBERS');
+  });
+
+  it('without the flag the prompt is identical to numberedDiff: false and has no rule', () => {
+    const plain = assemblePrompt({ system: 'S', diff: 'D' });
+    const off = assemblePrompt({ system: 'S', diff: 'D', numberedDiff: false });
+    // Expected: omitting the flag changes nothing (byte-identical messages and assembly).
+    expect(plain).toEqual(off);
+    // Expected: no rule text without the flag.
+    expect(plain.messages[0]!.content).not.toContain('DIFF LINE NUMBERS');
+  });
+});

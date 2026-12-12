@@ -2,9 +2,9 @@
 Spec ID: SPEC-03
 Status: approved
 Supersedes: none
-Modules: server, client
+Modules: server, client, reviewer-core
 Milestone: M6
-Related: README.md#roadmap (M6 "Eval pipeline"), specs/designs/eval-pipeline/, SPEC-02 (specs/SPEC-02-pr-brief.md)
+Related: README.md#roadmap (M6 "Eval pipeline"), specs/designs/eval-pipeline/, SPEC-02 (specs/SPEC-02-pr-brief.md), specs/plans/line-numbered-diff.md
 Approved: 2026-12-12
 
 ## Problem and user
@@ -39,7 +39,8 @@ and cost, and two runs can be compared side by side.
 - The "Learn" and "Reply to author" buttons shown on the finding card in mockup 01.
 - Seeding eval cases; the 8 curated cases are created through the UI (Q3).
 - Repository-intelligence context (callers, repo map, rank notes) in eval runs.
-- Changes to the review engine, its grounding rule, or to `mcp/` tools.
+- Changes to the review engine's grounding rule, or to `mcp/` tools. The review engine's prompt rendering is in scope
+  only for the line-numbered diff (AC-87, D18).
 - CI gating on eval metrics, and plugin export or import of eval cases.
 
 ## Glossary
@@ -86,12 +87,16 @@ and cost, and two runs can be compared side by side.
 These are accepted, documented limits of code-only location matching (RS2: published benchmarks use an LLM judge or
 exact-line matching, not this rule):
 - Right place, wrong claim: a finding at the expected lines about a different problem still counts as found.
-- Off by a few lines: a correct finding anchored next to, but not overlapping, the expected range is missed.
+- Off by a few lines: a correct finding anchored next to, but not overlapping, the expected range is missed. The
+  line-numbered diff (AC-87, D18) removes the model's own line counting as a cause, but the scoring rule stays strict.
 - Broad ranges: a finding with a wide line range overlaps more expectations and can be found or hit by chance.
 - Unlabeled findings do not lower precision, so a new valid or invalid finding outside the labelled lines is only
   visible in the unlabeled count.
 - Expectations are tied to the frozen diff of the case; they do not follow later commits, rebases or renames.
 - Only new-side line numbers of the diff are meaningful, as in the review engine's grounding gate.
+- Eval runs from before and after the line-numbered diff change (D18) are not directly comparable: the model input
+  differs, and the configuration snapshot records no review engine version, so Compare and the trend chart do not
+  show the change.
 
 ## User stories
 - US1 As an agent author, I want to turn an accepted or dismissed finding into an eval case, so that real review decisions become regression tests.
@@ -275,6 +280,8 @@ exact-line matching, not this rule):
   Verify: test · integration — the test is green on a machine with Docker.
 - AC-86 [unwanted] (US7) IF Docker is not available, THEN the server shall skip the `verify:l06` integration test and keep the script's exit code 0.
   Verify: test · integration — with Docker stopped, the test is reported as skipped and `pnpm verify:l06` exits 0.
+- AC-87 [ubiquitous] (US4) The review engine shall send the model a diff in which every added and context line carries its new-side line number, inside the untrusted diff block, with a trusted system-message rule to cite those numbers.
+  Verify: test · unit — `reviewer-core/test/run.test.ts`: the user message of the model call holds the numbered diff lines after `<untrusted source="diff">`, removed lines carry no number, the system message holds the line-number rule, and the grounding result is unchanged.
 
 ## Edge cases
 - EC-1 The PR is force-pushed or refreshed after the case is created, so the finding's lines change in the stored PR files → AC-6
@@ -339,7 +346,9 @@ exact-line matching, not this rule):
 - Agent dataset version — new — an integer per agent (storage chosen by the plan).
 - Contracts `EvalCase`, `EvalCaseInput`, `EvalRun`, `EvalRunRecord`, `EvalRunResult`, `EvalTrendPoint`, `EvalDashboard` in `@devdigest/shared` — changed — in both `vendor/shared` copies.
 - `PluginEvalCase` contract — unchanged.
-- Review engine `reviewPullRequest` and its grounding gate — unchanged — called once per case.
+- Review engine `reviewPullRequest` — changed — called once per case; the prompt it sends renders the diff with
+  new-side line numbers plus a trusted cite-these-numbers rule (AC-87). Its grounding gate, the stored diff and the
+  `UnifiedDiff` contract — unchanged.
 - i18n namespaces `eval` and `prReview` — changed — new strings for the finding action, preview dialog, statuses, compare and progress; `shell` `nav.eval` and `agents` `editor.tabs.evals` — unchanged, reused.
 - Sidebar navigation groups — changed — an "Eval Dashboard" item under Skills Lab.
 - Agent editor tabs — changed — an "Evals" tab.
@@ -362,10 +371,11 @@ exact-line matching, not this rule):
 | Design: Eval Dashboard and Compare mockups | `specs/designs/eval-pipeline/01-04` | user | trusted (as a source) | |
 | Design: Agent editor Evals tab and case editor | `specs/designs/eval-pipeline/05-06` | user | trusted (as a source) | |
 | Task brief | user message | user | trusted (as a source) | |
+| Line-numbered diff plan | `specs/plans/line-numbered-diff.md` | user decision, 2026-12-12 | trusted (as a source) | basis of AC-87 and D18 |
 | Research reports RS1 to RS4 | researcher subagents | web and repo | trusted (as facts only) | |
 
 ## Untrusted inputs
-- PR diff copied into a case — indirect prompt injection (LLM01) — goes to the LLM only through the review engine's existing untrusted framing, which this feature does not change (AC-30); shown as plain text (AC-24).
+- PR diff copied into a case — indirect prompt injection (LLM01) — goes to the LLM only through the review engine's existing untrusted framing, which this feature does not change (AC-30); the line-number prefix is added inside that framing and the cite rule is a trusted constant, never built from the diff (AC-87); shown as plain text (AC-24).
 - PR title and body copied into a case — prompt injection and XSS — same framing as the diff (AC-30); rendered as text (AC-24).
 - Pasted diff and PR text of a manual case — oversized or malformed payload, prompt injection — 500 KB limit and diff parse check (AC-22); framed as untrusted by the review engine (AC-30); rendered as text (AC-24).
 - Expectations JSON — malformed payload — schema check on client and server (AC-14, AC-15, AC-16, NFR-3).
@@ -381,7 +391,7 @@ exact-line matching, not this rule):
 | US1 | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8, AC-9, AC-10, AC-11 | EC-1, EC-2, EC-3, EC-10, EC-12, EC-22, EC-26, EC-28 | test (unit, integration) |
 | US2 | AC-12, AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-23, AC-24, AC-25, AC-79 | EC-4, EC-23, EC-25 | test (unit, integration) |
 | US3 | AC-11, AC-26, AC-27, AC-28, AC-29, AC-30, AC-31, AC-32, AC-33, AC-34, AC-35, AC-36, AC-37, AC-38, AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45, AC-72 | EC-4, EC-5, EC-6, EC-7, EC-8, EC-9, EC-11, EC-18, EC-19, EC-20, EC-29, EC-30, EC-32 | test (unit, integration), demonstration |
-| US4 | AC-46, AC-47, AC-48, AC-49, AC-50, AC-51, AC-52, AC-53, AC-54, AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61 | EC-13, EC-14, EC-15, EC-16, EC-24, EC-31 | test (unit) |
+| US4 | AC-46, AC-47, AC-48, AC-49, AC-50, AC-51, AC-52, AC-53, AC-54, AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-87 | EC-13, EC-14, EC-15, EC-16, EC-24, EC-31 | test (unit) |
 | US5 | AC-62, AC-63, AC-64, AC-65, AC-66, AC-67, AC-68, AC-69, AC-70, AC-71 | EC-17, EC-27, EC-32 | test (unit), demonstration |
 | US6 | AC-73, AC-74, AC-75, AC-76, AC-77, AC-78 | — | test (unit) |
 | US7 | AC-80, AC-81, AC-82, AC-83, AC-84, AC-85, AC-86 | — | test (unit, integration), inspection |
@@ -411,6 +421,7 @@ exact-line matching, not this rule):
 - D15 UX8 per-case run detail → accepted (AC-60) — user, 2026-12-12
 - D16 Defaults listed in discovery (strict overlap, one count per expectation, agent-less findings rejected, one active run per agent, partial status on case errors, unknown cost shown as "—", history kept after case deletion) → accepted by the user without changes, 2026-12-12
 - D17 RS2 to RS4 research → used as the basis of the scoring limitations, the precision definition and the dataset-version pattern; RS1 repo facts are in the discovery report — spec-creator, 2026-12-12
+- D18 Line-numbered diff in the review prompt → in scope for this spec and shipped in the same branch: the review engine renders each added and context diff line with its new-side line number, and a trusted rule tells the model to cite those numbers; the grounding rule and `mcp/` tools stay non-goals (AC-87). Reason: real eval runs showed the model miscounts new-side lines by 2 to 6, so strict-overlap scoring missed correct findings of General Reviewer and API Contract Reviewer (a real SQL injection at `report.ts` lines 36–37 reported at 28, 30–32, 33–35 and 35–38). Runs before and after the change are not directly comparable (see "Limitations of the scoring rule"). Plan: `specs/plans/line-numbered-diff.md` — user, 2026-12-12
 
 ## Open questions
 - OQ-1 Are metrics summed over all expectations of a run (micro average) or averaged per case? — status: assumed: summed over all expectations of the scored cases (micro average)
