@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
@@ -77,6 +77,35 @@ export class AgentsRepository {
 
   async list(workspaceId: string): Promise<AgentRow[]> {
     return this.db.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
+  }
+
+  /**
+   * SPEC-04 — per-agent mean duration/cost over the agent's last 10 `done`
+   * runs, in ONE statement. `avg` skips NULLs (cost known for only some runs);
+   * an agent with no data yields NULL/NULL.
+   */
+  async runEstimates(
+    workspaceId: string,
+  ): Promise<{ agent_id: string; duration_ms: number | null; cost_usd: number | null }[]> {
+    const res = await this.db.execute<{
+      agent_id: string;
+      duration_ms: number | null;
+      cost_usd: number | null;
+    }>(sql`
+      SELECT a.id AS agent_id,
+             avg(r.duration_ms)::float8 AS duration_ms,
+             avg(r.cost_usd)::float8 AS cost_usd
+      FROM agents a
+      LEFT JOIN (
+        SELECT agent_id, duration_ms, cost_usd,
+               row_number() OVER (PARTITION BY agent_id ORDER BY ran_at DESC, id DESC) AS rn
+        FROM agent_runs
+        WHERE workspace_id = ${workspaceId} AND status = 'done' AND agent_id IS NOT NULL
+      ) r ON r.agent_id = a.id AND r.rn <= 10
+      WHERE a.workspace_id = ${workspaceId}
+      GROUP BY a.id
+    `);
+    return [...res];
   }
 
   async listEnabled(workspaceId: string): Promise<AgentRow[]> {

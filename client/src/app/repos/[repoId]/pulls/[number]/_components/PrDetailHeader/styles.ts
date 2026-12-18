@@ -54,6 +54,18 @@ export const s = {
   branchMono: {
     fontSize: 12,
   } satisfies CSSProperties,
+  linkBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 7,
+    padding: "5px 11px",
+    fontSize: 13,
+    fontWeight: 500,
+    color: "var(--text-secondary)",
+    textDecoration: "none",
+    border: "1px solid var(--border)",
+    borderRadius: 7,
+  } satisfies CSSProperties,
   actions: {
     display: "flex",
     gap: 10,

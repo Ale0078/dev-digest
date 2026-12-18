@@ -1,7 +1,7 @@
 import type { Container } from '../../platform/container.js';
-import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
-import { AppError, NotFoundError } from '../../platform/errors.js';
-import type { AgentRow } from '../../db/rows.js';
+import type { FindingActionKind, MultiRunDetail, MultiRunSummary, RunEventKind, RunTrace } from '@devdigest/shared';
+import { AppError, NotFoundError, ValidationError } from '../../platform/errors.js';
+import type { AgentRow, PullRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
@@ -110,19 +110,85 @@ export class ReviewService {
     if (!pull) throw new NotFoundError('Pull request not found');
     const repo = await this.repo.getRepo(pull.repoId);
     if (!repo) throw new NotFoundError('Repo not found');
+    const runs = await this.startRuns(workspaceId, pull, repo, targets, null, logger);
+    return { runs, reviews: [] };
+  }
 
-    // Create the agent_run rows up front so a runId is available IMMEDIATELY —
-    // the client persists these in global state and subscribes to the SSE
-    // stream. The actual (slow) review runs in the background below.
+  /**
+   * SPEC-04 — run the chosen agent set as ONE multi-run (a group id on the
+   * ordinary agent_runs). All validation runs before the first insert, so a
+   * rejected request leaves no rows: empty/duplicate → 400, unknown PR or
+   * agent → 404, disabled agent → 422.
+   */
+  async runMultiReview(
+    workspaceId: string,
+    prId: string,
+    agentIds: string[],
+    logger?: Logger,
+  ): Promise<{
+    runs: { run_id: string; agent_id: string; agent_name: string }[];
+    reviews: ReviewDto[];
+    multi_run_id: string;
+  }> {
+    if (agentIds.length === 0) {
+      throw new AppError('invalid_run_request', 'Provide at least one agent', 400);
+    }
+    if (new Set(agentIds).size !== agentIds.length) {
+      throw new AppError('invalid_run_request', 'agentIds must not contain duplicates', 400);
+    }
+    const pull = await this.repo.getPull(workspaceId, prId);
+    if (!pull) throw new NotFoundError('Pull request not found');
+    const repo = await this.repo.getRepo(pull.repoId);
+    if (!repo) throw new NotFoundError('Repo not found');
+    const targets: AgentRow[] = [];
+    for (const id of agentIds) {
+      const agent = await this.agents.getById(workspaceId, id);
+      if (!agent) throw new NotFoundError('Agent not found');
+      targets.push(agent);
+    }
+    const disabled = targets.find((a) => !a.enabled);
+    if (disabled) throw new ValidationError(`Agent "${disabled.name}" is disabled`);
+
+    const multiRunId = await this.repo.createMultiAgentRun({ workspaceId, prId });
+    const runs = await this.startRuns(workspaceId, pull, repo, targets, multiRunId, logger);
+    return { runs, reviews: [], multi_run_id: multiRunId };
+  }
+
+  /** One multi-agent run with its lane run ids; 404 when unknown or foreign. */
+  async getMultiRun(workspaceId: string, id: string): Promise<MultiRunDetail> {
+    const detail = await this.repo.getMultiAgentRun(workspaceId, id);
+    if (!detail) throw new NotFoundError('Multi-agent run not found');
+    return detail;
+  }
+
+  /** The repo's recent multi-agent runs, newest first; a foreign repo id yields []. */
+  listMultiRuns(workspaceId: string, repoId: string): Promise<MultiRunSummary[]> {
+    return this.repo.listMultiAgentRuns(workspaceId, repoId);
+  }
+
+  /**
+   * Create the agent_run rows up front so a runId is available IMMEDIATELY —
+   * the client persists these in global state and subscribes to the SSE
+   * stream — then fire the (slow) background execution.
+   */
+  private async startRuns(
+    workspaceId: string,
+    pull: PullRow,
+    repo: NonNullable<Awaited<ReturnType<ReviewRepository['getRepo']>>>,
+    targets: AgentRow[],
+    multiAgentRunId: string | null,
+    logger?: Logger,
+  ): Promise<{ run_id: string; agent_id: string; agent_name: string }[]> {
     const runs: { run_id: string; agent_id: string; agent_name: string }[] = [];
     const jobs: { agent: AgentRow; runId: string }[] = [];
     for (const agent of targets) {
       const runId = await this.repo.createAgentRun({
         workspaceId,
         agentId: agent.id,
-        prId,
+        prId: pull.id,
         provider: agent.provider,
         model: agent.model,
+        multiAgentRunId,
       });
       runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
       jobs.push({ agent, runId });
@@ -131,10 +197,9 @@ export class ReviewService {
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
     void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger).catch((err) => {
-      logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
+      logger?.error({ prId: pull.id, err: (err as Error).message }, 'review: background execution crashed');
     });
-
-    return { runs, reviews: [] };
+    return runs;
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {

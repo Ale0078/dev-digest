@@ -14,7 +14,7 @@ import { PrDetailHeader } from "./_components/PrDetailHeader";
 import { OverviewTab } from "./_components/OverviewTab";
 import { FindingsTab } from "./_components/FindingsTab";
 import { DiffTab } from "./_components/DiffTab";
-import RunTraceDrawer from "./_components/RunTraceDrawer";
+import { RunTraceDrawer } from "@/components/run-trace";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
@@ -24,6 +24,7 @@ import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context"
 import { diffFocusQuery, parseDiffFocus } from "./_components/DiffTab/helpers";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
+import { multiRunHref } from "@/lib/multi-run";
 import type { FindingRecord } from "@devdigest/shared";
 
 export default function PRDetailPage() {
@@ -47,6 +48,9 @@ export default function PRDetailPage() {
   const qc = useQueryClient();
   const { data: activeRuns } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
+  // SPEC-04: PR runs come newest first, so the first lane with a group id is the PR's last
+  // multi-agent run (derived from data already loaded — no extra request per PR visit).
+  const lastMultiRunId = prRuns?.find((r) => r.multi_agent_run_id)?.multi_agent_run_id ?? null;
   const deleteRun = useDeleteRun(prId);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
   const reviewRunning = liveRunIds.length > 0;
@@ -151,6 +155,7 @@ export default function PRDetailPage() {
         tab={tab}
         findingsCount={findingsCount}
         githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
+        lastMultiRunHref={lastMultiRunId ? multiRunHref(lastMultiRunId) : null}
         onSetTab={setTab}
         onRunStart={() => setTab("findings")}
         onRunsStarted={() => invalidateActiveRuns()}

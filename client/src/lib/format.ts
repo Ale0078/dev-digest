@@ -18,3 +18,9 @@ export function formatTokens(tokensIn: number, tokensOut: number): string {
 export function formatTokenTotal(tokensIn: number, tokensOut: number): string {
   return (tokensIn + tokensOut).toLocaleString("en-US");
 }
+
+/** Duration in seconds with one decimal (e.g. "8.2s"). `null`/`undefined` means "unknown" → "—". */
+export function formatDuration(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  return `${(ms / 1000).toFixed(1)}s`;
+}

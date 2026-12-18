@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import { Sidebar } from "@devdigest/ui";
+import { activeKeyFor } from "./helpers";
 
 afterEach(cleanup);
 
@@ -32,5 +33,31 @@ describe("Sidebar · Eval Dashboard", () => {
     const row = (name: RegExp) => screen.getByRole("link", { name }).firstElementChild as HTMLElement;
     expect(row(/Eval Dashboard/)).toHaveStyle({ fontWeight: "600" });
     expect(row(/Pull Requests/)).not.toHaveStyle({ fontWeight: "600" });
+  });
+});
+
+describe("Sidebar · Multi-Agent Review", () => {
+  it("shows a Multi-Agent Review item in GLOBAL linking to /multi-agent", () => {
+    render(<Sidebar ctx={{ repoId: "r1", activeKey: "pulls" }} />);
+    const link = screen.getByRole("link", { name: /Multi-Agent Review/ });
+    // Expected: the item opens the recent multi-runs page and sits in its own GLOBAL group.
+    expect(link).toHaveAttribute("href", "/multi-agent");
+    const group = link.closest("div[style*='margin-bottom']") as HTMLElement;
+    expect(within(group).getByText("GLOBAL")).toBeInTheDocument();
+  });
+
+  it("marks the item active with activeKey multi-agent and not on another page", () => {
+    render(<Sidebar ctx={{ repoId: "r1", activeKey: "multi-agent" }} />);
+    // Expected: the active item is the bold one (font-weight 600).
+    const row = (name: RegExp) => screen.getByRole("link", { name }).firstElementChild as HTMLElement;
+    expect(row(/Multi-Agent Review/)).toHaveStyle({ fontWeight: "600" });
+    expect(row(/Pull Requests/)).not.toHaveStyle({ fontWeight: "600" });
+  });
+
+  it("is the active key on every multi-agent page", () => {
+    // Expected: Configure and results addresses both activate the item.
+    expect(activeKeyFor("/multi-agent")).toBe("multi-agent");
+    expect(activeKeyFor("/multi-agent/abc")).toBe("multi-agent");
+    expect(activeKeyFor("/multi-agent/new")).toBe("multi-agent");
   });
 });

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import messages from "../../../../messages/en/prReview.json";
 import { FindingCard } from "./FindingCard";
 
 afterEach(cleanup);
@@ -56,6 +56,24 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+});
+
+describe("FindingCard extraActions", () => {
+  it("renders the slot in the actions row and offers no reply-to-author action", () => {
+    renderWithIntl(
+      <FindingCard f={FINDING} defaultExpanded extraActions={<button type="button">Learn</button>} />,
+    );
+    // Expected: the injected control is rendered next to Accept/Dismiss.
+    expect(screen.getByRole("button", { name: "Learn" })).toBeInTheDocument();
+    // Expected: the card has no "Reply to author" action.
+    expect(screen.queryByText(/Reply to author/i)).not.toBeInTheDocument();
+  });
+
+  it("renders nothing extra when the slot is omitted", () => {
+    renderWithIntl(<FindingCard f={FINDING} defaultExpanded />);
+    // Expected: no Learn control without the slot.
+    expect(screen.queryByRole("button", { name: "Learn" })).not.toBeInTheDocument();
   });
 });
 

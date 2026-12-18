@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/re
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import messages from "../../../../messages/en/prReview.json";
 import { ApiError } from "@/lib/api";
 import { EvalCaseFromFindingDialog } from "./EvalCaseFromFindingDialog";
 
