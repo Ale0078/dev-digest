@@ -5,6 +5,7 @@ import type { Agent } from "@devdigest/shared";
 import agentsMessages from "../../../../messages/en/agents.json";
 import evalMessages from "../../../../messages/en/eval.json";
 import context from "../../../../messages/en/context.json";
+import ci from "../../../../messages/en/ci.json";
 import { ToastProvider } from "../../../lib/toast";
 
 const nav = vi.hoisted(() => ({ query: "tab=evals" }));
@@ -50,13 +51,26 @@ vi.mock("@/lib/hooks/eval", () => ({
   useUpdateEvalCase: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+vi.mock("@/lib/hooks/ci", () => ({
+  useAgentCi: () => ({
+    data: { installations: [], taken_repos: [], runs: { items: [], page: 1, page_size: 20, has_next: false, last_synced_at: null } },
+    isLoading: false,
+    isError: false,
+  }),
+  useRefreshCi: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+  useCiPreview: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useExportCi: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useExportCiZip: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+}));
+vi.mock("@/lib/hooks/core", () => ({ useRepos: () => ({ data: [], isLoading: false }) }));
+
 import AgentEditorPage from "./page";
 
 afterEach(cleanup);
 
 function renderPage() {
   render(
-    <NextIntlClientProvider locale="en" messages={{ agents: agentsMessages, eval: evalMessages, context }}>
+    <NextIntlClientProvider locale="en" messages={{ agents: agentsMessages, eval: evalMessages, context, ci }}>
       <ToastProvider>
         <AgentEditorPage />
       </ToastProvider>
@@ -79,6 +93,14 @@ describe("agent editor page", () => {
     // Expected: ?case=new opens the new-case form in a dialog, over the Evals tab.
     expect(within(screen.getByRole("dialog")).getByText("New eval case")).toBeInTheDocument();
     expect(screen.getByText("Eval cases")).toBeInTheDocument();
+  });
+
+  it("opens the CI tab from ?tab=ci (it is a valid tab)", () => {
+    nav.query = "tab=ci";
+    renderPage();
+    // Expected: the CI deployment is shown instead of falling back to Config.
+    expect(screen.getByText("CI deployment")).toBeInTheDocument();
+    expect(screen.queryByText("Save agent")).toBeNull();
   });
 
   it("falls back to Config for an unknown tab", () => {

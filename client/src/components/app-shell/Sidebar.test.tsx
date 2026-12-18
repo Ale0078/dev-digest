@@ -34,3 +34,22 @@ describe("Sidebar · Eval Dashboard", () => {
     expect(row(/Pull Requests/)).not.toHaveStyle({ fontWeight: "600" });
   });
 });
+
+describe("Sidebar · CI Runs", () => {
+  it("shows a CI Runs item in SKILLS LAB linking to /ci-runs", () => {
+    render(<Sidebar ctx={{ repoId: "r1", activeKey: "pulls" }} />);
+    const link = screen.getByRole("link", { name: /CI Runs/ });
+    // Expected: the item opens the CI Runs page and sits in the SKILLS LAB group.
+    expect(link).toHaveAttribute("href", "/ci-runs");
+    const group = link.closest("div[style*='margin-bottom']") as HTMLElement;
+    expect(within(group).getByText("SKILLS LAB")).toBeInTheDocument();
+  });
+
+  it("marks the item active on /ci-runs and not on another page", () => {
+    render(<Sidebar ctx={{ repoId: "r1", activeKey: "ci-runs" }} />);
+    // Expected: the active item is the bold one (font-weight 600).
+    const row = (name: RegExp) => screen.getByRole("link", { name }).firstElementChild as HTMLElement;
+    expect(row(/CI Runs/)).toHaveStyle({ fontWeight: "600" });
+    expect(row(/Pull Requests/)).not.toHaveStyle({ fontWeight: "600" });
+  });
+});

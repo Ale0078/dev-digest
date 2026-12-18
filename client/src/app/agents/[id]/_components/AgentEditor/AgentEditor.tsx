@@ -1,6 +1,6 @@
 /* AgentEditor — agent editor tabs: Config (model + system prompt), Skills
-   (linked skills, order, per-agent enable), Context (project documents) and Evals (eval cases + runs). Later milestones add
-   Stats/CI. Tab state lives in ?tab=. */
+   (linked skills, order, per-agent enable), Context (project documents), Evals (eval cases + runs) and CI
+   (export to GitHub Actions + CI runs). Later milestones add Stats. Tab state lives in ?tab=. */
 "use client";
 
 import React from "react";
@@ -11,6 +11,7 @@ import { ConfigTab } from "./_components/ConfigTab";
 import { SkillsTab } from "./_components/SkillsTab";
 import { ContextTab } from "./_components/ContextTab";
 import { EvalsTab } from "./_components/EvalsTab";
+import { CiTab } from "./_components/CiTab";
 import { EvalCaseEditor } from "./_components/EvalCaseEditor";
 import { TABS } from "./constants";
 import { s } from "./styles";
@@ -48,6 +49,8 @@ export function AgentEditor({
           <SkillsTab agent={agent} />
         ) : tab === "context" ? (
           <ContextTab agent={agent} />
+        ) : tab === "ci" ? (
+          <CiTab agent={agent} />
         ) : (
           <ConfigTab agent={agent} />
         )}

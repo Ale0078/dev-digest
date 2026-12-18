@@ -51,6 +51,11 @@ import { EvalRepository } from '../modules/eval/repository.js';
 import { EvalService } from '../modules/eval/service.js';
 import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
+import { CiRepository } from '../modules/ci/repository.js';
+import { CiExportService } from '../modules/ci/service.js';
+import { CiSyncService } from '../modules/ci/sync-service.js';
+import type { RunnerBundle } from '../modules/ci/ports.js';
+import { FsRunnerBundle } from '../adapters/runner-bundle/fs.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -75,6 +80,8 @@ export interface ContainerOverrides {
   tokenizer?: Tokenizer;
   /** Intent layer external-link fetcher — tests inject a mock (never the network). */
   linkFetcher?: LinkFetcher;
+  /** Export to CI: the built agent-runner script — tests inject a fixed text (or `null`-reading stub). */
+  runnerBundle?: RunnerBundle;
 }
 
 export class Container {
@@ -109,6 +116,10 @@ export class Container {
   private _projectContextService?: ProjectContextService;
   private _briefService?: BriefService;
   private _evalService?: EvalService;
+  private _runnerBundle?: RunnerBundle;
+  private _ciRepository?: CiRepository;
+  private _ciExportService?: CiExportService;
+  private _ciSyncService?: CiSyncService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -276,6 +287,36 @@ export class Container {
       now: () => new Date(),
     });
     return this._evalService;
+  }
+
+  /** The built agent-runner script that Export to CI commits into a repository. */
+  get runnerBundle(): RunnerBundle {
+    if (this.overrides.runnerBundle) return this.overrides.runnerBundle;
+    this._runnerBundle ??= new FsRunnerBundle(this.config.runnerBundlePath);
+    return this._runnerBundle;
+  }
+
+  /** Export to CI (SPEC-04): preview, open a PR, zip. Cached: its per-repository export lock is shared across requests. */
+  get ciExportService(): CiExportService {
+    this._ciExportService ??= new CiExportService({
+      store: (this._ciRepository ??= new CiRepository(this.db)),
+      agents: this.agentsRepo,
+      github: () => this.github(),
+      runnerBundle: this.runnerBundle,
+      now: () => new Date(),
+    });
+    return this._ciExportService;
+  }
+
+  /** CI run lists and Refresh (SPEC-04): results are pulled from the GitHub Actions API, never pushed. */
+  get ciSyncService(): CiSyncService {
+    this._ciSyncService ??= new CiSyncService({
+      store: (this._ciRepository ??= new CiRepository(this.db)),
+      agents: this.agentsRepo,
+      github: () => this.github(),
+      now: () => new Date(),
+    });
+    return this._ciSyncService;
   }
 
   /**
