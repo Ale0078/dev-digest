@@ -1,6 +1,7 @@
 import type { Container } from '../../platform/container.js';
 import type {
   Agent,
+  AgentRunEstimate,
   AgentSkillLink,
   AgentVersion,
   CiFailOn,
@@ -65,6 +66,16 @@ export class AgentsService {
   async list(workspaceId: string): Promise<Agent[]> {
     const rows = await this.repo.list(workspaceId);
     return rows.map(toAgentDto);
+  }
+
+  /** SPEC-04 — mean duration/cost of each agent's recent done runs (null = no data). */
+  async runEstimates(workspaceId: string): Promise<AgentRunEstimate[]> {
+    const rows = await this.repo.runEstimates(workspaceId);
+    return rows.map((r) => ({
+      agent_id: r.agent_id,
+      duration_ms: r.duration_ms === null ? null : Number(r.duration_ms),
+      cost_usd: r.cost_usd === null ? null : Number(r.cost_usd),
+    }));
   }
 
   async get(workspaceId: string, id: string): Promise<Agent | undefined> {

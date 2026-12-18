@@ -23,7 +23,7 @@ import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
 import { EvalCaseFromFindingDialog } from "../EvalCaseFromFindingDialog";
 import { isDecided, type EvalOwner } from "../EvalCaseFromFindingDialog/helpers";
-import { githubBlobUrl } from "../../../../../../../lib/github-urls";
+import { githubBlobUrl } from "@/lib/github-urls";
 import { s } from "./styles";
 
 export function FindingCard({
@@ -35,6 +35,7 @@ export function FindingCard({
   repoFullName,
   headSha,
   evalOwner,
+  extraActions,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -45,6 +46,8 @@ export function FindingCard({
   headSha?: string | null;
   /** Agent that owns a new eval case; null when the review has no resolvable agent. */
   evalOwner?: EvalOwner | null;
+  /** Composition slot rendered last in the actions row (e.g. a lane-specific control). */
+  extraActions?: React.ReactNode;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -135,6 +138,7 @@ export function FindingCard({
                 {evalHint && <span style={{ alignSelf: "center", fontSize: 12, color: "var(--text-muted)" }}>{evalHint}</span>}
               </>
             )}
+            {extraActions}
           </div>
         </div>
       )}

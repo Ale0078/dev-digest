@@ -1,6 +1,60 @@
 import type { CSSProperties } from "react";
 
-/** Co-located styles for RunReviewDropdown. This component renders only library
-   primitives (Button/Dropdown) and has no inline styles; the map is kept for
-   convention parity and future use. */
-export const s = {} satisfies Record<string, CSSProperties>;
+/** Co-located styles for RunReviewDropdown. */
+export const s = {
+  root: { position: "relative", display: "inline-block" } satisfies CSSProperties,
+  panel: {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    right: 0,
+    zIndex: 30,
+    background: "var(--bg-elevated, var(--bg-primary))",
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+    padding: 12,
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+  } satisfies CSSProperties,
+  warning: {
+    fontSize: 12.5,
+    color: "var(--warn)",
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+  } satisfies CSSProperties,
+  headingRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+  } satisfies CSSProperties,
+  heading: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  list: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
+  row: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    width: "100%",
+  } satisfies CSSProperties,
+  estimate: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  empty: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
+  error: { fontSize: 12.5, color: "var(--danger, #e5484d)" } satisfies CSSProperties,
+  notice: {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    right: 0,
+    zIndex: 30,
+    whiteSpace: "nowrap",
+    fontSize: 12.5,
+    background: "var(--bg-elevated, var(--bg-primary))",
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    padding: "6px 10px",
+    display: "flex",
+    gap: 8,
+    alignItems: "center",
+  } satisfies CSSProperties,
+  link: { color: "var(--accent)" } satisfies CSSProperties,
+} as const;

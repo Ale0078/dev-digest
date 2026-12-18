@@ -60,6 +60,9 @@ Supersedes: 2026-12-05 · `repoIntel.getBlastRadius` is half-built (the D1 per-s
 ## Tool & Library Notes
 <!-- Dependency, tooling, and CI quirks. -->
 
+### 2026-12-18 · `mcp-bridge.it.test.ts` silently skips (5 skipped, exit 0) when `mcp/dist` is not built
+**What:** In a fresh worktree the bridge suite reported "5 skipped" and the run still exited 0, so NFR "MCP unaffected" looked green without running. After `cd mcp && npm ci && npm run build` all 5 ran and passed. A fresh worktree also needs `cd reviewer-core && npm ci` before `server` typecheck (root INSIGHTS 2026-11-26). **Why it matters:** When a change touches a route `mcp/` calls, build `mcp/` first and check the bridge suite's count is "passed", not "skipped". **Where:** `server/test/mcp-bridge.it.test.ts`
+
 ### 2026-11-26 · Zip import limits come from fflate's `filter`; multipart is scoped to the skills plugin
 **What:** The `unzipSync` `filter` callback receives each entry's name and declared `originalSize` before anything is inflated. Returning `false` lets you enforce entry count, total size and unsafe paths without decompressing. `@fastify/multipart` is registered inside the skills route plugin, which is not wrapped in `fastify-plugin`, so `req.file()` exists only there. `file.toBuffer()` throws `app.multipartErrors.RequestFileTooLargeError` past `limits.fileSize`. It is mapped to `PayloadTooLargeError` (413), because otherwise the global handler returns `internal_error`. **Why it matters:** Reuse this pattern for any other upload, and keep it out of `app.ts`. **Where:** `server/src/modules/skills/import-parser.ts`, `server/src/modules/skills/routes.ts`
 

@@ -54,8 +54,41 @@ export const ReviewRunResponse = z.object({
   pr_id: z.string(),
   runs: z.array(ReviewRunTarget),
   reviews: z.array(ReviewRecord),
+  multi_run_id: z.string().optional(), // set only for agentIds requests
 });
 export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
+
+export const MultiRunDetail = z.object({
+  id: z.string(),
+  pr_id: z.string(),
+  repo_id: z.string().uuid(),
+  created_at: z.string(),
+  run_ids: z.array(z.string()),
+});
+export type MultiRunDetail = z.infer<typeof MultiRunDetail>;
+
+export const MultiRunSummary = z.object({
+  id: z.string(),
+  pr_id: z.string(),
+  repo_id: z.string().uuid(),
+  pr_number: z.number().int(),
+  pr_title: z.string(),
+  created_at: z.string(),
+  agent_count: z.number().int(),
+  running_count: z.number().int(),
+  failed_count: z.number().int(), // failed + cancelled
+});
+export type MultiRunSummary = z.infer<typeof MultiRunSummary>;
+
+export const MultiRunListQuery = z.object({ repoId: z.string().uuid() });
+export type MultiRunListQuery = z.infer<typeof MultiRunListQuery>;
+
+export const AgentRunEstimate = z.object({
+  agent_id: z.string(),
+  duration_ms: z.number().nullable(),
+  cost_usd: z.number().nullable(),
+});
+export type AgentRunEstimate = z.infer<typeof AgentRunEstimate>;
 
 /** Intent persisted for a PR, with provenance and a staleness flag. */
 export const PrIntentRecord = Intent.extend({

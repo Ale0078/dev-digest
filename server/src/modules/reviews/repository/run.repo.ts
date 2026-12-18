@@ -1,7 +1,7 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { RunSummary, RunTrace } from '@devdigest/shared';
+import type { MultiRunDetail, MultiRunSummary, RunSummary, RunTrace } from '@devdigest/shared';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -122,6 +122,8 @@ export async function createAgentRun(
     prId: string;
     provider: string | null;
     model: string | null;
+    /** SPEC-04: group id when the run is one lane of a multi-agent run. */
+    multiAgentRunId?: string | null;
   },
 ): Promise<string> {
   const [row] = await db
@@ -134,9 +136,97 @@ export async function createAgentRun(
       model: values.model,
       status: 'running',
       source: 'local',
+      multiAgentRunId: values.multiAgentRunId ?? null,
     })
     .returning({ id: t.agentRuns.id });
   return row!.id;
+}
+
+/** SPEC-04: create the group row of a multi-agent run; returns its id. */
+export async function createMultiAgentRun(
+  db: Db,
+  values: { workspaceId: string; prId: string },
+): Promise<string> {
+  const [row] = await db
+    .insert(t.multiAgentRuns)
+    .values({ workspaceId: values.workspaceId, prId: values.prId })
+    .returning({ id: t.multiAgentRuns.id });
+  return row!.id;
+}
+
+/** SPEC-04: one multi-agent run with its lane run ids (workspace-scoped). */
+export async function getMultiAgentRun(
+  db: Db,
+  workspaceId: string,
+  id: string,
+): Promise<MultiRunDetail | undefined> {
+  const [group] = await db
+    .select()
+    .from(t.multiAgentRuns)
+    .where(and(eq(t.multiAgentRuns.id, id), eq(t.multiAgentRuns.workspaceId, workspaceId)));
+  if (!group) return undefined;
+  const [pr] = await db
+    .select({ repoId: t.pullRequests.repoId })
+    .from(t.pullRequests)
+    .where(and(eq(t.pullRequests.id, group.prId), eq(t.pullRequests.workspaceId, workspaceId)));
+  if (!pr) return undefined;
+  const lanes = await db
+    .select({ id: t.agentRuns.id })
+    .from(t.agentRuns)
+    .where(and(eq(t.agentRuns.multiAgentRunId, id), eq(t.agentRuns.workspaceId, workspaceId)))
+    .orderBy(asc(t.agentRuns.ranAt), asc(t.agentRuns.id));
+  return {
+    id: group.id,
+    pr_id: group.prId,
+    repo_id: pr.repoId,
+    created_at: group.ranAt.toISOString(),
+    run_ids: lanes.map((l) => l.id),
+  };
+}
+
+/** SPEC-04 AC-51: the repo's most recent multi-agent runs with lane counts, newest first. */
+export async function listMultiAgentRuns(
+  db: Db,
+  workspaceId: string,
+  repoId: string,
+  limit = 20,
+): Promise<MultiRunSummary[]> {
+  const g = t.multiAgentRuns;
+  const rows = await db
+    .select({
+      id: g.id,
+      prId: g.prId,
+      ranAt: g.ranAt,
+      prNumber: t.pullRequests.number,
+      prTitle: t.pullRequests.title,
+      agentCount: sql<number>`count(${t.agentRuns.id})::int`,
+      runningCount: sql<number>`count(*) filter (where ${t.agentRuns.status} = 'running')::int`,
+      failedCount: sql<number>`count(*) filter (where ${t.agentRuns.status} in ('failed', 'cancelled'))::int`,
+    })
+    .from(g)
+    .innerJoin(t.pullRequests, eq(t.pullRequests.id, g.prId))
+    .leftJoin(t.agentRuns, eq(t.agentRuns.multiAgentRunId, g.id))
+    .where(
+      and(
+        eq(g.workspaceId, workspaceId),
+        eq(t.pullRequests.workspaceId, workspaceId),
+        eq(t.pullRequests.repoId, repoId),
+      ),
+    )
+    .groupBy(g.id, g.prId, g.ranAt, t.pullRequests.number, t.pullRequests.title)
+    .orderBy(desc(g.ranAt), desc(g.id))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.id,
+    pr_id: r.prId,
+    repo_id: repoId,
+    pr_number: r.prNumber,
+    pr_title: r.prTitle,
+    created_at: r.ranAt.toISOString(),
+    agent_count: r.agentCount,
+    running_count: r.runningCount,
+    failed_count: r.failedCount,
+  }));
 }
 
 export async function completeAgentRun(
