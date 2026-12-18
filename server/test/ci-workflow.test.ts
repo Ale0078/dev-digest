@@ -4,7 +4,13 @@ import { generateWorkflow } from '../src/modules/ci/workflow.js';
 
 /** Parse the generated YAML so assertions check fields, not text. */
 function wf(over: Partial<Parameters<typeof generateWorkflow>[0]> = {}) {
-  const text = generateWorkflow({ triggers: ['opened', 'synchronize'], postAs: 'github_review', ...over });
+  const text = generateWorkflow({
+    slug: 'agent-a',
+    agentName: 'Agent A',
+    triggers: ['opened', 'synchronize'],
+    postAs: 'github_review',
+    ...over,
+  });
   return { text, doc: parse(text) as Record<string, any> };
 }
 
@@ -64,13 +70,28 @@ describe('generateWorkflow', () => {
     expect(doc.jobs.review.if).toContain('github.event.pull_request.draft == false');
   });
 
-  it('AC-28: a newer run for the same PR cancels the in-progress one', () => {
+  it('AC-28: a newer run for the same agent and PR cancels the in-progress one; agents differ', () => {
     const { doc } = wf();
-    // Expected: concurrency is keyed by the PR number and cancels in progress.
+    // Expected: concurrency is keyed by slug and PR number and cancels in progress.
     expect(doc.concurrency).toEqual({
-      group: 'devdigest-review-${{ github.event.pull_request.number }}',
+      group: 'devdigest-agent-a-${{ github.event.pull_request.number }}',
       'cancel-in-progress': true,
     });
+    // Expected: another agent never shares the group.
+    expect(wf({ slug: 'agent-b' }).doc.concurrency.group).not.toBe(doc.concurrency.group);
+  });
+
+  it('AC-86: the runner step points DEVDIGEST_DIR at the agent folder and runs the shared runner', () => {
+    const { doc } = wf();
+    const run = doc.jobs.review.steps.find((s: any) => s.run);
+    // Expected: per-agent directory, shared runner command.
+    expect(run.env.DEVDIGEST_DIR).toBe('.devdigest/agent-a');
+    expect(run.run).toBe('node .devdigest/runner/index.js');
+  });
+
+  it('AC-87: the job is named after the agent', () => {
+    // Expected: the check shows which agent ran.
+    expect(wf().doc.jobs.review.name).toBe('DevDigest: Agent A');
   });
 
   it('AC-29: pins ubuntu-24.04 and Node 22', () => {

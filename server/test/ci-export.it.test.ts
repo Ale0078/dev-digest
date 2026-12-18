@@ -107,7 +107,7 @@ d('SPEC-04 export to CI (Testcontainers pg, GitHub fake)', () => {
     gh.calls = [];
     gh.commits = [];
     gh.prs = [];
-    gh.openPr = null;
+    gh.openPrs.clear();
     gh.basePaths = [];
     gh.branchPaths = null;
     gh.defaultBranch = 'main';
@@ -134,17 +134,24 @@ d('SPEC-04 export to CI (Testcontainers pg, GitHub fake)', () => {
     expect(gh.calls).toEqual([]);
   });
 
-  it('AC-6: agent B on the repository of agent A gets 409 ci_repo_taken and no GitHub call', async () => {
+  it('AC-6 withdrawn / EC-5: agent B on the repository of agent A is allowed and writes only its own paths', async () => {
     expect((await post(`/agents/${agentA}/export-ci`, body(repoMain))).statusCode).toBe(200);
-    gh.calls = [];
+    gh.commits = [];
     for (const url of [`/agents/${agentB}/ci/preview`, `/agents/${agentB}/export-ci`, `/agents/${agentB}/export-ci/zip`]) {
-      const res = await post(url, body(repoMain));
-      // Expected: 409 ci_repo_taken for all three entry points.
-      expect(res.statusCode).toBe(409);
-      expect(res.json().error.code).toBe('ci_repo_taken');
+      // Expected: 200 on all three entry points.
+      expect((await post(url, body(repoMain))).statusCode).toBe(200);
     }
-    // Expected: nothing was sent to GitHub.
-    expect(gh.calls).toEqual([]);
+    // Expected: B's commit holds only B's folder, the shared runner and B's workflow, on B's branch.
+    expect(gh.commits).toHaveLength(1);
+    expect(gh.commits[0]!.branch).toBe('devdigest/ci-agent-b');
+    expect(gh.commits[0]!.files.map((f) => f.path).sort()).toEqual([
+      '.devdigest/agent-b/agents/agent-b.yaml',
+      '.devdigest/agent-b/memory.jsonl',
+      '.devdigest/runner/index.js',
+      '.github/workflows/devdigest-agent-b.yml',
+    ]);
+    // Expected: one installation per agent.
+    expect(await db().select().from(t.ciInstallations)).toHaveLength(2);
   });
 
   it('AC-20: with no built runner every entry point answers 409 ci_runner_unavailable', async () => {
@@ -177,64 +184,70 @@ d('SPEC-04 export to CI (Testcontainers pg, GitHub fake)', () => {
     expect(await db().select().from(t.ciInstallations)).toHaveLength(0);
   });
 
-  it('AC-35/36: one commit on devdigest/ci from a non-main default branch, then a PR with the fixed title', async () => {
+  it('AC-35/36: one commit on devdigest/ci-agent-a from a non-main default branch, then a PR with the fixed title', async () => {
     gh.defaultBranch = 'develop';
     const res = await post(`/agents/${agentA}/export-ci`, body(repoMain, { post_as: 'pr_comment' }));
     const out = res.json() as CiExport;
     // Expected: 200 and the new PR url.
     expect(res.statusCode).toBe(200);
-    expect(out.pr_url).toBe(gh.openPr?.url);
-    // Expected: exactly one commit, on devdigest/ci, based on the default branch, with all files.
+    expect(out.pr_url).toBe(gh.openPrs.get('devdigest/ci-agent-a')?.url);
+    // Expected: exactly one commit, on devdigest/ci-agent-a, based on the default branch, with all files.
     expect(gh.commits).toHaveLength(1);
-    expect(gh.commits[0]).toMatchObject({ branch: 'devdigest/ci', base: 'develop', resetToBase: true });
+    expect(gh.commits[0]).toMatchObject({ branch: 'devdigest/ci-agent-a', base: 'develop', resetToBase: true });
     expect(gh.commits[0]!.files.map((f) => f.path)).toEqual(out.files.map((f) => f.path));
-    // Expected: one PR from devdigest/ci into develop.
+    // Expected: one PR from devdigest/ci-agent-a into develop.
     expect(gh.prs).toEqual([
-      expect.objectContaining({ title: 'Add DevDigest CI review', head: 'devdigest/ci', base: 'develop' }),
+      expect.objectContaining({ title: 'Add DevDigest CI review', head: 'devdigest/ci-agent-a', base: 'develop' }),
     ]);
     // Expected: the installation records the choices.
     expect(out.installation).toMatchObject({ repo: repoMain, post_as: 'pr_comment', pr_url: out.pr_url, ci_fail_on: 'warning' });
   });
 
-  it('AC-37: with an open PR the commit is added without resetting and no second PR is opened', async () => {
-    gh.openPr = { url: 'https://github.com/acme/payments-api/pull/77' };
+  it("AC-37: with the agent's PR open the commit is added without resetting; another agent's PR is untouched", async () => {
+    gh.openPrs.set('devdigest/ci-agent-a', { url: 'https://github.com/acme/payments-api/pull/77' });
+    gh.openPrs.set('devdigest/ci-agent-b', { url: 'https://github.com/acme/payments-api/pull/78' });
     const res = await post(`/agents/${agentA}/export-ci`, body(repoMain));
-    // Expected: the existing PR url is returned.
+    // Expected: A's own PR url is returned.
     expect(res.json().pr_url).toBe('https://github.com/acme/payments-api/pull/77');
-    // Expected: a commit on top of the branch, no PR opened.
+    // Expected: a commit on top of A's branch, no PR opened, B's entry unchanged.
     expect(gh.commits[0]!.resetToBase).toBe(false);
     expect(gh.prs).toHaveLength(0);
+    expect(gh.openPrs.get('devdigest/ci-agent-b')?.url).toBe('https://github.com/acme/payments-api/pull/78');
   });
 
   it('AC-38: a branch without an open PR is rebuilt from the default branch (resetToBase)', async () => {
-    gh.openPr = null;
+    gh.openPrs.clear();
     await post(`/agents/${agentA}/export-ci`, body(repoMain));
     // Expected: the commit asks the adapter to reset the stale branch to base.
     expect(gh.commits[0]!.resetToBase).toBe(true);
   });
 
   it('CR-1: a stale manifest on the base branch is deleted in the same commit; the new manifest is kept', async () => {
-    gh.basePaths = ['.devdigest/agents/old.yaml', '.devdigest/agents/agent-a.yaml', '.devdigest/other/keep.txt'];
+    gh.basePaths = [
+      '.devdigest/agent-a/agents/old.yaml',
+      '.devdigest/agent-a/agents/agent-a.yaml',
+      '.devdigest/other/keep.txt',
+    ];
     await post(`/agents/${agentA}/export-ci`, body(repoMain));
     // Expected: only the other manifest is deleted; the exported one is rewritten, not deleted.
     expect(gh.commits).toHaveLength(1);
-    expect(gh.commits[0]!.deletePaths).toEqual(['.devdigest/agents/old.yaml']);
-    expect(gh.commits[0]!.files.map((f) => f.path)).toContain('.devdigest/agents/agent-a.yaml');
+    expect(gh.commits[0]!.deletePaths).toEqual(['.devdigest/agent-a/agents/old.yaml']);
+    expect(gh.commits[0]!.files.map((f) => f.path)).toContain('.devdigest/agent-a/agents/agent-a.yaml');
   });
 
   it('CR-10a: with an open PR, a stale manifest that exists only on the PR branch is deleted', async () => {
-    gh.openPr = { url: 'https://github.com/acme/payments-api/pull/77' };
+    gh.openPrs.set('devdigest/ci-agent-a', { url: 'https://github.com/acme/payments-api/pull/77' });
     gh.basePaths = [];
-    gh.branchPaths = ['.devdigest/agents/old.yaml'];
+    gh.branchPaths = ['.devdigest/agent-a/agents/old.yaml'];
     const res = await post(`/agents/${agentA}/export-ci`, body(repoMain));
     // Expected: the branch-only manifest is removed in the commit built on the branch head.
     expect(res.statusCode).toBe(200);
-    expect(gh.commits[0]!.deletePaths).toEqual(['.devdigest/agents/old.yaml']);
+    expect(gh.commits[0]!.deletePaths).toEqual(['.devdigest/agent-a/agents/old.yaml']);
   });
 
   it('CR-10b: with an open PR, a base manifest already deleted on the branch is not deleted again', async () => {
-    gh.openPr = { url: 'https://github.com/acme/payments-api/pull/77' };
-    gh.basePaths = ['.devdigest/agents/old.yaml'];
+    gh.openPrs.set('devdigest/ci-agent-a', { url: 'https://github.com/acme/payments-api/pull/77' });
+    gh.basePaths = ['.devdigest/agent-a/agents/old.yaml'];
     gh.branchPaths = [];
     const res = await post(`/agents/${agentA}/export-ci`, body(repoMain));
     // Expected: export succeeds and sends no delete for the path already gone on the branch.
@@ -254,19 +267,72 @@ d('SPEC-04 export to CI (Testcontainers pg, GitHub fake)', () => {
   it('AC-39: nothing is ever committed to the default branch', async () => {
     await post(`/agents/${agentA}/export-ci`, body(repoMain));
     await post(`/agents/${agentA}/export-ci`, body(repoMain));
-    // Expected: every commit targets devdigest/ci.
+    // Expected: every commit targets a devdigest/ci-* branch, never the base.
     expect(gh.commits.length).toBeGreaterThan(0);
-    expect(gh.commits.every((c) => c.branch === 'devdigest/ci' && c.branch !== c.base)).toBe(true);
+    expect(gh.commits.every((c) => c.branch.startsWith('devdigest/ci-') && c.branch !== c.base)).toBe(true);
   });
 
-  it('AC-40: a rename and re-export keeps the first manifest path', async () => {
+  it('AC-40: a rename and re-export keeps the first slug, paths and branch', async () => {
     const first = (await post(`/agents/${agentA}/export-ci`, body(repoMain))).json() as CiExport;
     await db().update(t.agents).set({ name: 'Totally Renamed' }).where(eq(t.agents.id, agentA));
     const second = (await post(`/agents/${agentA}/export-ci`, body(repoMain))).json() as CiExport;
     await db().update(t.agents).set({ name: 'Agent A' }).where(eq(t.agents.id, agentA));
-    // Expected: the manifest file stays at the first path (one manifest for the runner).
-    expect(first.files[0]!.path).toBe('.devdigest/agents/agent-a.yaml');
-    expect(second.files[0]!.path).toBe('.devdigest/agents/agent-a.yaml');
+    // Expected: the manifest stays at the first path and the branch does not change.
+    expect(first.files[0]!.path).toBe('.devdigest/agent-a/agents/agent-a.yaml');
+    expect(second.files.map((f) => f.path)).toEqual(first.files.map((f) => f.path));
+    expect(second.installation.slug).toBe('agent-a');
+    expect(gh.commits.map((c) => c.branch)).toEqual(['devdigest/ci-agent-a', 'devdigest/ci-agent-a']);
+  });
+
+  it("AC-84: only the agent's own unlinked skill is deleted; another agent's files on base stay", async () => {
+    gh.basePaths = [
+      '.devdigest/agent-a/skills/old-skill.md',
+      '.devdigest/agent-b/agents/agent-b.yaml',
+      '.devdigest/agent-b/skills/b-skill.md',
+      '.github/workflows/devdigest-agent-b.yml',
+    ];
+    await post(`/agents/${agentA}/export-ci`, body(repoMain));
+    // Expected: the single stale path of A's own folder is deleted, nothing of B.
+    expect(gh.commits[0]!.deletePaths).toEqual(['.devdigest/agent-a/skills/old-skill.md']);
+  });
+
+  it("AC-85: an export writes nothing under another agent's folder, workflow or branch", async () => {
+    await post(`/agents/${agentB}/export-ci`, body(repoMain));
+    gh.commits = [];
+    gh.calls = [];
+    await post(`/agents/${agentA}/export-ci`, body(repoMain));
+    const paths = gh.commits[0]!.files.map((f) => f.path);
+    // Expected: none of B's paths, and not B's branch.
+    expect(paths.some((p) => p.startsWith('.devdigest/agent-b/'))).toBe(false);
+    expect(paths).not.toContain('.github/workflows/devdigest-agent-b.yml');
+    expect(gh.commits.every((c) => c.branch !== 'devdigest/ci-agent-b')).toBe(true);
+    expect(gh.commits[0]!.deletePaths ?? []).toEqual([]);
+  });
+
+  it('AC-88: slugs are made unique per repository and never "runner"', async () => {
+    const bot = await makeAgent('Bot');
+    const bang = await makeAgent('Bot!');
+    const runnerAgent = await makeAgent('Runner');
+    try {
+      const slugs: string[] = [];
+      for (const id of [bot, bang, runnerAgent]) {
+        slugs.push(((await post(`/agents/${id}/export-ci`, body(repoMain))).json() as CiExport).installation.slug);
+      }
+      // Expected: bot, bot-2, runner-2.
+      expect(slugs).toEqual(['bot', 'bot-2', 'runner-2']);
+      // Expected: the second one writes only under its own folder, on its own branch.
+      const second = gh.commits[1]!;
+      expect(second.branch).toBe('devdigest/ci-bot-2');
+      for (const f of second.files) {
+        expect(
+          f.path.startsWith('.devdigest/bot-2/') ||
+            f.path === '.devdigest/runner/index.js' ||
+            f.path === '.github/workflows/devdigest-bot-2.yml',
+        ).toBe(true);
+      }
+    } finally {
+      for (const id of [bot, bang, runnerAgent]) await db().delete(t.agents).where(eq(t.agents.id, id));
+    }
   });
 
   it('AC-41: two exports leave one installation holding the second values', async () => {
@@ -334,7 +400,7 @@ d('SPEC-04 export to CI (Testcontainers pg, GitHub fake)', () => {
     for (const method of methods) {
       gh.commits = [];
       gh.prs = [];
-      gh.openPr = null;
+      gh.openPrs.clear();
       gh.failOn(method, new GitHubError('boom', { status: 500, message: 'boom' }));
       const res = await post(`/agents/${agentA}/export-ci`, body(repoMain));
       // Expected: a clean 502 error, no installation recorded.

@@ -19,7 +19,7 @@ const PageQuery = z.object({ page: z.coerce.number().int().min(1).default(1) });
 /**
  * Export to CI (SPEC-04).
  *   POST /agents/:id/ci/preview     → CiPreview (the bundle files, nothing written)
- *   POST /agents/:id/export-ci      → CiExport (commit to devdigest/ci + PR; `open_pr` only)
+ *   POST /agents/:id/export-ci      → CiExport (commit to devdigest/ci-<slug> + PR; `open_pr` only)
  *   POST /agents/:id/export-ci/zip  → application/zip (same body)
  *   GET  /agents/:id/ci             → AgentCiOverview (installations + run history)
  *   GET  /ci/runs                   → CiRunListPage (all CI runs of the workspace)

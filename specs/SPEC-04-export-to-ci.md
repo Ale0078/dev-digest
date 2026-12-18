@@ -12,8 +12,9 @@ An agent author tunes a reviewer agent in the local DevDigest studio (prompt, mo
 review every pull request of a real repository automatically, also while the studio is offline. Today that means
 hand-writing CI config, copying the prompt and skills by hand, and never seeing the CI results in DevDigest. With this
 feature the author opens the agent's CI tab, walks through a four-step Export to CI wizard, and DevDigest opens a pull
-request on branch `devdigest/ci` that adds a self-contained GitHub Actions workflow, the agent manifest, its skills,
-an empty memory file and the bundled runner. The CI config goes through review like any code. CI results come back
+request on the agent's own branch `devdigest/ci-<agent-slug>` that adds a self-contained GitHub Actions workflow for
+that agent, the agent manifest, its skills, an empty memory file and the shared bundled runner. Several agents can run
+in one repository, each installed and updated independently. The CI config goes through review like any code. CI results come back
 into the studio when the author clicks Refresh (the studio pulls from GitHub; GitHub never calls the local studio) and
 show on a CI Runs page and on the agent's CI tab, next to the repositories the agent is installed in and the
 "Fail CI on" gate. Repository maintainers get the review posted on their PRs and a check that fails when the gate
@@ -48,10 +49,13 @@ triggers. This is a deliberately minimal first iteration; later iterations exten
 - Removing the deprecated CI-run table and contract (a later migration).
 - Changes to the runner or to how the review engine handles empty or oversized diffs.
 - MCP tools for CI.
+- Detecting, migrating or cleaning up an earlier single-agent layout (`devdigest-review.yml`, `.devdigest/agents/`,
+  branch `devdigest/ci`): the feature is unreleased.
+- Known risk, accepted: two agents' export PRs both add the shared runner file; identical content merges cleanly,
+  while differing runner versions can conflict and the user resolves the conflict in GitHub.
 
 ### Deferred to later iterations
 Cut from this iteration on purpose; the implementation plan does not reintroduce them:
-- several agents in one repository (per-agent workflow and manifest, runner told which manifest to load);
 - installation state detection (`PR open`, `Active`, `Removed`) and the `Config outdated` marker;
 - automatic refresh and conditional-request (ETag) optimisation;
 - the public-repository notice on Preview;
@@ -65,11 +69,18 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 ## Glossary
 - **Agent** — a DevDigest reviewer agent (prompt, model, skills, gate), not a Claude Code subagent.
 - **Bundle** — the files the wizard generates for one agent: manifest, skills, memory file, runner, workflow.
-- **Runner** — the existing bundled `agent-runner` script shipped inside the bundle and executed by the workflow.
-- **Installation** — the record that one agent was exported to one repository, with the export date, export PR link,
-  exported gate value and the chosen triggers and "Post results as" mode. One agent per repository in this iteration.
-- **Export PR** — the pull request DevDigest opens in the target repository from branch `devdigest/ci`.
-- **CI run** — one execution of the agent's workflow on a PR, stored as an agent run with source `ci`.
+- **Runner** — the existing bundled `agent-runner` script shipped inside the bundle and executed by the workflow; one
+  copy per repository, shared by every agent installed there.
+- **Agent slug** — the file-safe name of an agent in one repository, fixed at the agent's first export to that
+  repository and stored on its installation; it names the agent's folder, workflow file and export branch, and does
+  not change when the agent is renamed.
+- **Agent folder** — `.devdigest/<agent-slug>/`, holding that agent's manifest, skills and memory file.
+- **Installation** — the record that one agent was exported to one repository, with the agent slug, export date,
+  export PR link, exported gate value and the chosen triggers and "Post results as" mode. A repository holds several
+  installations, at most one per agent.
+- **Export PR** — the pull request DevDigest opens in the target repository from the agent's branch
+  `devdigest/ci-<agent-slug>`.
+- **CI run** — one execution of an agent's own workflow on a PR, stored as an agent run with source `ci`.
 - **Gate / "Fail CI on"** — the existing per-agent setting (four values) that decides from finding severity whether a
   CI review requests changes and fails the job.
 - **Refresh** — the studio pulling workflow runs and their result artifacts from GitHub on the user's click.
@@ -96,10 +107,9 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
   Verify: test · integration — the response is 404 and the fake GitHub client records zero calls.
 - AC-5 [unwanted] (US1) IF the agent's provider is not OpenRouter, THEN the client shall disable Continue on the Target step and show "CI supports OpenRouter agents only".
   Verify: test · unit — for an agent with provider openai, Continue is disabled and the message is shown.
-- AC-6 [unwanted] (US1) IF an export or preview request targets a repository where a different agent is installed, THEN the server shall reject it with a conflict error and make no GitHub call.
-  Verify: test · integration — with agent A installed in the repository, a request for agent B returns 409 and the fake GitHub client records zero calls.
-- AC-7 [unwanted] (US1) IF the selected repository already runs a different agent in CI, THEN the client shall disable Continue and show "<repository> already runs <agent> in CI. One agent per repository is supported."
-  Verify: test · unit — selecting a repository whose installation belongs to another agent shows the message and disables Continue.
+- AC-6 [withdrawn] — more than one agent per repository is supported (D26); an export or preview for a repository where other agents are installed is accepted (see AC-84, AC-85).
+- AC-7 [ubiquitous] (US1) The client shall show on the Target step "Update" for each repository where this agent is already installed and "Install" for every other repository.
+  Verify: test · unit — with this agent installed in repository A only, A's option reads "Update", repository B's reads "Install", and Continue is enabled for both.
 - AC-8 [ubiquitous] (US3) The client shall preselect the triggers `pull_request: opened` and `pull_request: synchronize` and leave `pull_request: reopened` unselected.
   Verify: test · unit — on first open of Configure, two trigger chips are checked and the reopened chip is unchecked.
 - AC-9 [unwanted] (US3) IF the user deselects every trigger, THEN the client shall disable Continue and show "Select at least one trigger".
@@ -140,8 +150,8 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
   Verify: test · unit — the review job carries a condition comparing the head repository with the base repository.
 - AC-27 [ubiquitous] (US9) The server shall generate a workflow whose review job is skipped for draft pull requests.
   Verify: test · unit — the review job condition excludes draft pull requests.
-- AC-28 [ubiquitous] (US9) The server shall generate a workflow that cancels an in-progress review of a PR when a newer run for the same PR starts.
-  Verify: test · unit — the workflow declares a concurrency group keyed by PR number with cancel-in-progress enabled.
+- AC-28 [ubiquitous] (US9) The server shall generate a workflow that cancels an in-progress review of a PR by the same agent when a newer run of that agent for the same PR starts.
+  Verify: test · unit — the workflow declares a concurrency group keyed by the agent slug and the PR number with cancel-in-progress enabled; the workflows of two agents have different groups.
 - AC-29 [ubiquitous] (US9) The server shall generate a workflow that pins the runner operating-system image and Node.js major version 22.
   Verify: test · unit — `runs-on` is a versioned image label, not `ubuntu-latest`, and the Node.js major is 22.
 - AC-30 [ubiquitous] (US8) The server shall generate a workflow that uploads the run result file as a workflow artifact also when the review step exits non-zero.
@@ -154,18 +164,18 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
   Verify: test · unit — with a missing OPENROUTER_API_KEY, the runner returns exit code 1 and the fake fetch receives no POST.
 - AC-34 [ubiquitous] (US4) The client shall offer on Install the options "Open a PR with these files" (preselected, marked "recommended") and "Download files as a zip", stating the number of files from the generated list.
   Verify: test · unit — both cards render, the PR option is selected, and a six-file preview reads "6 generated files".
-- AC-35 [event] (US4) WHEN the user installs with "Open a PR", the server shall commit every bundle file in one commit on branch `devdigest/ci` created from the repository's default branch.
-  Verify: test · integration — the fake GitHub client receives one commit with all bundle paths on `devdigest/ci`, based on the repository's default branch also when it is not `main`.
-- AC-36 [event] (US4) WHEN the commit succeeds and no open PR has head `devdigest/ci`, the server shall open a PR titled "Add DevDigest CI review" from `devdigest/ci` into the default branch.
-  Verify: test · integration — one PR is opened with that title, head and base, and its URL is in the response.
-- AC-37 [state+event] (US4) WHILE an open PR with head `devdigest/ci` exists, WHEN the user installs, the server shall add the new commit to that branch and return the existing PR's URL without opening a second PR.
-  Verify: test · integration — with an existing open PR, zero PRs are opened and the response carries the existing URL.
-- AC-38 [unwanted] (US4) IF branch `devdigest/ci` exists without an open PR, THEN the server shall base the new commit on the current tip of the default branch.
+- AC-35 [event] (US4) WHEN the user installs with "Open a PR", the server shall commit every bundle file in one commit on the agent's branch `devdigest/ci-<agent-slug>` created from the repository's default branch.
+  Verify: test · integration — the fake GitHub client receives one commit with all bundle paths on `devdigest/ci-<agent-slug>`, based on the repository's default branch also when it is not `main`.
+- AC-36 [event] (US4) WHEN the commit succeeds and no open PR has the agent's branch as head, the server shall open a PR titled "Add DevDigest CI review" from that branch into the default branch.
+  Verify: test · integration — one PR is opened with that title, the agent's branch as head and the default branch as base, and its URL is in the response.
+- AC-37 [state+event] (US4) WHILE an open PR with the agent's branch as head exists, WHEN the user installs that agent, the server shall add the new commit to that branch and return the existing PR's URL without opening a second PR.
+  Verify: test · integration — with an existing open PR for agent A, zero PRs are opened and the response carries the existing URL; an open export PR of agent B in the same repository is left unchanged.
+- AC-38 [unwanted] (US4) IF the agent's branch exists without an open PR, THEN the server shall base the new commit on the current tip of the default branch.
   Verify: test · integration — with a stale branch and a closed PR, the new commit's parent is the default-branch tip.
 - AC-39 [ubiquitous] (US4) The server shall not write to the repository's default branch during an export.
   Verify: test · integration — across all export tests the fake GitHub client records no ref update on the default branch.
-- AC-40 [ubiquitous] (US4) The server shall keep the agent's manifest at the same path in every re-export of that agent to a repository.
-  Verify: test · integration — after renaming the agent and re-exporting, the commit writes the manifest at the path of the first export.
+- AC-40 [ubiquitous] (US4) The server shall use in every re-export of an agent to a repository the agent slug stored at that agent's first export to it, for the agent folder, the workflow file and the export branch.
+  Verify: test · integration — after renaming the agent and re-exporting, the commit writes the manifest, skills, memory file and workflow at the paths of the first export, on the first export's branch.
 - AC-41 [event] (US4) WHEN the install with "Open a PR" succeeds, the server shall record or update the agent's installation in that repository with the export date, PR URL, exported gate value, triggers and "Post results as" mode.
   Verify: test · integration — two successive exports of one agent to one repository leave one installation holding the second export's values.
 - AC-42 [event] (US4) WHEN the user downloads the bundle as a zip, the server shall record or update the agent's installation in that repository with the export date and no PR URL.
@@ -208,8 +218,8 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
   Verify: test · integration — the agent returns the new value and the fake GitHub client records zero calls.
 - AC-61 [event] (US6) WHEN a changed "Fail CI on" value is saved for an agent with at least one installation, the client shall show "Applies in CI after you update the CI config and merge its PR" next to the selector.
   Verify: test · unit — after saving with one installation the notice is visible.
-- AC-62 [event] (US8) WHEN the user clicks Refresh on the CI Runs page or the CI tab, the server shall fetch from GitHub the agent workflow's runs of every installation in the workspace created since that installation's last sync.
-  Verify: test · integration — with three new runs on the fake GitHub client, three CI runs exist after the refresh.
+- AC-62 [event] (US8) WHEN the user clicks Refresh on the CI Runs page or the CI tab, the server shall fetch from GitHub, for every installation in the workspace, the runs of that installation's own workflow file created since that installation's last sync.
+  Verify: test · integration — with agents A and B installed in one repository and two new runs of A's workflow plus one of B's on the fake GitHub client, the refresh lists each workflow file separately and stores two CI runs for A and one for B.
 - AC-63 [event] (US8) WHEN a completed workflow run has a valid result artifact, the server shall store one CI run linked to the installation's agent, holding repository, PR number, findings count, cost, duration, GitHub run id and attempt, and Actions run URL.
   Verify: test · integration — the stored run, read through the CI runs API, has source `ci` and every listed value from the fixture artifact.
 - AC-64 [ubiquitous] (US8) The server shall derive each ingested CI run's verdict from the artifact's severity counts and the installation's exported gate value.
@@ -250,15 +260,27 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
   Verify: test · unit — with a pending list request, the skeleton renders.
 - AC-82 [unwanted] (US7) IF listing CI runs fails, THEN the client shall show the error with a Retry button.
   Verify: test · unit — with a 500 from the list API, the error and Retry render; Retry re-sends the request.
+- AC-83 [ubiquitous] (US1) The client shall show on the Target step, for the selected repository, the names of the other agents already installed in it, as information that leaves Continue enabled.
+  Verify: test · unit — selecting a repository with agents B and C installed shows both names and Continue stays enabled; a repository with no other agent shows no list.
+- AC-84 [event] (US4) WHEN an agent is re-exported to a repository, the server shall delete in the export commit every file inside that agent's own folder that the new bundle no longer contains.
+  Verify: test · integration — after removing skill S from agent A and re-exporting, the commit deletes `.devdigest/<A-slug>/skills/<S-slug>.md` and deletes no other path.
+- AC-85 [ubiquitous] (US4) The server shall leave the folders, workflow files and export branches of other agents in the repository unchanged during an export.
+  Verify: test · integration — with agent B installed in the repository, exporting agent A records no write or delete under B's folder, on B's workflow file or on B's branch.
+- AC-86 [ubiquitous] (US9) The server shall generate for each agent its own workflow file that runs the shared runner with that agent's folder as the runner's DevDigest directory.
+  Verify: test · unit — the workflow for an agent with slug `a` is at `.github/workflows/devdigest-a.yml` and its runner step sets `DEVDIGEST_DIR` to `.devdigest/a`.
+- AC-87 [ubiquitous] (US9) The server shall generate a workflow whose review job, and so its check, is named "DevDigest: <agent name>".
+  Verify: test · unit — for an agent named "Security bot", the parsed workflow's review job name equals "DevDigest: Security bot".
+- AC-88 [unwanted] (US4) IF the slug derived from an agent's name at its first export to a repository equals `runner` or a slug stored on another installation in that repository, THEN the server shall store for the new installation that slug with the first free suffix `-2`, `-3` in order.
+  Verify: test · integration — with agent B installed under slug `bot`, exporting a new agent named "Bot" stores slug `bot-2` and writes only under `.devdigest/bot-2/`, `.github/workflows/devdigest-bot-2.yml` and branch `devdigest/ci-bot-2`; an agent named "Runner" gets slug `runner-2`.
 
 ## Edge cases
 - EC-1 The GitHub token cannot write files under the workflows folder (missing `workflow` scope or Workflows: write). → AC-44
-- EC-2 Branch `devdigest/ci` already has an open PR (re-export, Update CI config). → AC-37
-- EC-3 Branch `devdigest/ci` exists but its PR was closed or merged. → AC-38
+- EC-2 The agent's branch `devdigest/ci-<agent-slug>` already has an open PR (re-export, Update CI config). → AC-37
+- EC-3 The agent's branch exists but its PR was closed or merged. → AC-38
 - EC-4 The repository's default branch is not `main`. → AC-35
-- EC-5 A different agent is exported to a repository that already has one installed. → AC-6, AC-7
-- EC-6 The same agent is re-exported to its repository. → AC-41, AC-37
-- EC-7 The agent was renamed between exports, which would leave two manifests and break the runner. → AC-40
+- EC-5 A second agent is exported to a repository that already has another agent installed. → AC-7, AC-83, AC-85
+- EC-6 The same agent is re-exported to its repository. → AC-41, AC-37, AC-84
+- EC-7 The agent was renamed between exports, which would leave two manifests in its folder and move its files. → AC-40
 - EC-8 The agent uses an OpenAI or Anthropic model while the runner only speaks OpenRouter. → AC-5
 - EC-9 The runner bundle has not been built on this machine. → AC-20, OQ-1
 - EC-10 The user double-clicks Install, or retries while the first request still runs. → AC-47, AC-48
@@ -288,6 +310,12 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 - EC-34 The agent is changed or disabled in the studio after export, while the repository keeps the old config. → non-goal, OQ-11
 - EC-35 The export PR is closed unmerged or the workflow is later removed from the repository. → non-goal
 - EC-36 The token lacks Actions read permission for an installed repository. → AC-74
+- EC-37 Two agents' export PRs both add the shared runner file; identical content merges cleanly, differing runner versions conflict and the user resolves it. → non-goal
+- EC-38 A re-export's cleanup would delete files of another agent in the same repository. → AC-84, AC-85
+- EC-39 Two agents review the same PR at once and one agent's newer run would cancel the other agent's run. → AC-28
+- EC-40 Two agents with the same name, or an agent named "runner", would get the same folder as another agent or the shared runner. → AC-88
+- EC-41 The repository still holds an earlier single-agent layout. → non-goal
+- EC-42 Refresh lists runs of one agent's workflow under another agent's installation. → AC-62
 
 ## Non-functional requirements
 - NFR-1 [security] The server shall keep the GitHub token and every API key out of generated bundle files, API responses and server logs.
@@ -300,7 +328,7 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
   Verify: test · integration — the fake LLM provider records zero calls across the export and ingest test suites.
 - NFR-5 [reliability] The server shall store each pair of GitHub run id and attempt at most once across repeated refreshes.
   Verify: test · integration — ten refreshes over the same five runs leave five CI runs.
-- NFR-6 [reliability] The server shall end each export either with exactly one new commit on `devdigest/ci` and at most one open export PR, or with no change on GitHub.
+- NFR-6 [reliability] The server shall end each export either with exactly one new commit on the agent's branch `devdigest/ci-<agent-slug>` and at most one open export PR for that agent, or with no change on GitHub.
   Verify: test · integration — with the fake GitHub client failing at each call in turn, no ref is moved unless the commit completed, and no second PR is opened.
 - NFR-7 [accessibility] The client shall make every action of the wizard, the CI tab and the CI Runs page reachable by keyboard, with run status and verdict shown as text next to every colour cue.
   Verify: test · unit — each control is reached and activated with Tab and Enter, and each status badge has a text label.
@@ -309,21 +337,22 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 
 ## Interfaces
 - Agent CI export endpoint `POST /agents/:id/export-ci` with `CiExportInput` / `CiExport` — new route on an existing contract — changed: `repo` must be a workspace repository; `action` `open_pr` | `files` (zip); accepts the edited workflow text (max 64 KB); `triggers` default becomes opened + synchronize; `base` becomes optional and defaults to the repository's default branch; the response carries the installation and the PR URL.
-- Bundle preview for an agent and repository — new — returns the bundle files (`CiFile[]`) and error codes for runner-unavailable, non-OpenRouter agent and repository-has-another-agent.
+- Bundle preview for an agent and repository — new — returns the bundle files (`CiFile[]`) and error codes for runner-unavailable and non-OpenRouter agent; no error for a repository where other agents are installed.
 - Zip download of the bundle — new — returns one archive with the bundle files at their repository paths.
 - Agent CI overview — new — the agent's installations (repository, target, export date, PR URL, latest CI run, per-repository error, last synced time) and the agent's CI run history, 20 per page.
 - Workspace CI runs list — new — CI Runs rows, newest first, 50 per page.
 - CI refresh — new — pulls workflow runs and result artifacts from GitHub for every installation in the workspace.
 - `PATCH /agents/:id` field `ci_fail_on` — unchanged — edited from the CI tab instead of the Config tab.
-- `CiInstallation` contract — changed — adds PR URL, exported gate value, triggers, "Post results as" mode, last synced time and last error.
+- `CiInstallation` contract — changed — adds agent slug, PR URL, exported gate value, triggers, "Post results as" mode, last synced time and last error.
+- Workspace installations as seen by the wizard — changed — the Target step needs, per workspace repository, the agents installed in it (for AC-7 and AC-83).
 - CI run list item contract — new — time, repository, PR number, PR URL, agent or null, verdict, findings count, cost, duration, status, Actions run URL.
 - `CiResultArtifact` contract — unchanged — read by ingest exactly as the runner writes it today.
 - `CiRun` contract and `ci_runs` table — unchanged, deprecated (no reader or writer; removal is a later migration).
 - `agent_runs` table — changed (new migration) — CI runs carry repository, PR number, GitHub run id and attempt, Actions run URL, verdict and installation link; `pr_id` stays empty for source `ci`.
-- `ci_installations` table — changed (new migration) — holds the installation fields listed for `CiInstallation`; at most one installation per repository.
+- `ci_installations` table — changed (new migration; existing migrations stay immutable) — holds the installation fields listed for `CiInstallation`; the uniqueness on repository alone is replaced by uniqueness on the pair of agent and repository, so a repository holds at most one installation per agent.
 - GitHub client port — changed — adds listing a workflow's runs, listing and downloading a run's artifacts, and reading a repository's default branch.
-- Exported bundle layout (contract with target repositories) — new — `.devdigest/agents/<agent-slug>.yaml` (slug fixed at first export), `.devdigest/skills/<skill-slug>.md`, `.devdigest/memory.jsonl` (empty), `.devdigest/runner/index.js`, `.github/workflows/devdigest-review.yml`; one result artifact per run with a fixed name.
-- Runner CLI (`agent-runner`) — unchanged — the workflow sets its existing post-mode environment variable.
+- Exported bundle layout (contract with target repositories) — new — per agent: `.devdigest/<agent-slug>/agents/<agent-slug>.yaml`, `.devdigest/<agent-slug>/skills/<skill-slug>.md`, `.devdigest/<agent-slug>/memory.jsonl` (empty), `.github/workflows/devdigest-<agent-slug>.yml`; shared by all agents in the repository: `.devdigest/runner/index.js`; export branch `devdigest/ci-<agent-slug>`; the agent slug is fixed at first export; one result artifact per run with a fixed name.
+- Runner CLI (`agent-runner`) — unchanged — the workflow sets its existing post-mode environment variable and its existing `DEVDIGEST_DIR` environment variable to the agent folder (`agent-runner/src/index.ts`).
 - i18n namespaces — changed — `ci` (wizard, CI tab, CI Runs; the merge-blocking hint replaces the "Requires a GitHub App" text; new error texts), `agents` (CI gate keys leave the Config tab), `shell` (the CI Runs label exists).
 - Sidebar navigation (vendored `nav.ts`, the M2 exception) — changed — adds the CI Runs item.
 - MCP tools — unchanged.
@@ -331,7 +360,7 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 ## Inputs and provenance
 | Input | Comes from | Produced by | Trust | Notes |
 |-------|------------|-------------|-------|-------|
-| Feature request | coordinator brief, pass 1, pass 2 and the scope change | user | trusted (as a source) | Includes the answers to Q1–Q7 and UX1–UX8 |
+| Feature request | coordinator brief, pass 1, pass 2 and the scope changes | user | trusted (as a source) | Includes the answers to Q1–Q7 and UX1–UX8, and the several-agents decisions (D26) |
 | Design: wizard Target step | `specs/designs/export-to-ci/01-wizard-target.png` | user | trusted (as a source) | |
 | Design: agent CI tab | `specs/designs/export-to-ci/02-agent-ci-tab.png` | user | trusted (as a source) | Stats tab and extra nav items are non-goals |
 | Design: wizard Preview step | `specs/designs/export-to-ci/03-wizard-preview.png` | user | trusted (as a source) | Placeholder action and OpenAI key superseded by AC-23, AC-24 |
@@ -359,15 +388,15 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 ## Traceability
 | Source | Acceptance criteria | Edge cases | Verify methods |
 |--------|---------------------|------------|----------------|
-| US1 | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7 | EC-5, EC-8 | test |
+| US1 | AC-1, AC-2, AC-3, AC-4, AC-5, AC-7, AC-83 | EC-5, EC-8 | test |
 | US2 | AC-14, AC-15, AC-16, AC-17, AC-18, AC-19, AC-20, AC-21, AC-22 | EC-9, EC-21, EC-22, EC-23, EC-32 | test |
 | US3 | AC-8, AC-9, AC-10, AC-11, AC-12, AC-13 | EC-29 | test |
-| US4 | AC-34, AC-35, AC-36, AC-37, AC-38, AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45, AC-46, AC-47, AC-49 | EC-1, EC-2, EC-3, EC-4, EC-6, EC-7, EC-10 | test |
+| US4 | AC-34, AC-35, AC-36, AC-37, AC-38, AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45, AC-46, AC-47, AC-49, AC-84, AC-85, AC-88 | EC-1, EC-2, EC-3, EC-4, EC-5, EC-6, EC-7, EC-10, EC-37, EC-38, EC-40, EC-41 | test |
 | US5 | AC-51, AC-52, AC-53, AC-54, AC-55, AC-56, AC-57 | EC-11, EC-25, EC-35 | test |
 | US6 | AC-58, AC-59, AC-60, AC-61 | EC-34 | test |
 | US7 | AC-75, AC-76, AC-77, AC-78, AC-79, AC-80, AC-81, AC-82 | EC-17, EC-20 | test |
-| US8 | AC-30, AC-62, AC-63, AC-64, AC-65, AC-66, AC-67, AC-69, AC-70, AC-71, AC-72, AC-73, AC-74 | EC-13, EC-14, EC-15, EC-16, EC-18, EC-19, EC-26, EC-36 | test |
-| US9 | AC-23, AC-24, AC-25, AC-26, AC-27, AC-28, AC-29, AC-31, AC-32, AC-33 | EC-11, EC-12, EC-24, EC-27, EC-28, EC-30, EC-31, EC-33 | test |
+| US8 | AC-30, AC-62, AC-63, AC-64, AC-65, AC-66, AC-67, AC-69, AC-70, AC-71, AC-72, AC-73, AC-74 | EC-13, EC-14, EC-15, EC-16, EC-18, EC-19, EC-26, EC-36, EC-42 | test |
+| US9 | AC-23, AC-24, AC-25, AC-26, AC-27, AC-28, AC-29, AC-31, AC-32, AC-33, AC-86, AC-87 | EC-11, EC-12, EC-24, EC-27, EC-28, EC-30, EC-31, EC-33, EC-39 | test |
 | NFR-1 | NFR-1 | — | test |
 | NFR-2 | NFR-2 | — | inspection |
 | NFR-3 | NFR-3 | — | test |
@@ -383,7 +412,7 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 - D3 Q3 Where does "Fail CI on" live? → a) on the CI tab only, removed from the Config tab — user, 2026-12-18.
 - D4 Q4 CircleCI, Jenkins, Generic CLI? → a) shown disabled, "Coming soon" — user, 2026-12-18.
 - D5 Q5 Which repositories? → a) workspace-connected repositories, picked from a list — user, 2026-12-18.
-- D6 Q6 Several agents per repository? → c) one agent per repository; re-exporting the same agent updates its files; exporting a different agent to a repository that has one is blocked; no runner change; the fixed workflow file name stays — user, 2026-12-18 (scope change, replaces the earlier answer a).
+- D6 Q6 Several agents per repository? → c) one agent per repository; re-exporting the same agent updates its files; exporting a different agent to a repository that has one is blocked; no runner change; the fixed workflow file name stays — user, 2026-12-18 (scope change, replaces the earlier answer a). Superseded by D26.
 - D7 Q7 Installation states? → b) no detected states: a row shows repository, "Installed <date>", export PR link and the latest ingested CI run — user, 2026-12-18 (scope change, replaces the earlier answer a).
 - D8 UX1 Order Target → Configure → Preview → Install, with a confirmation before regenerating an edited workflow → accepted — user, 2026-12-18.
 - D9 UX2 `Config outdated` marker → rejected → deferred; "Update CI config" reopens the wizard prefilled and "Add repository" opens the same wizard — user, 2026-12-18.
@@ -403,6 +432,18 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 - D23 Merge blocking is documented through a required status check, not the bot review (researcher: whether a bot's request-changes review blocks merges is unconfirmed); the old "Requires a GitHub App" copy is replaced (AC-12) — spec-creator from research, 2026-12-18.
 - D24 CI Runs filters (period, agent, repository, status) are deferred to keep the first iteration minimal — spec-creator under the user's scope change, 2026-12-18.
 - D25 Design gaps from discovery: CI Runs page (G1) → AC-75 to AC-82; CI tab run history (G2) → AC-80; "Fail CI on" placement (G3) → AC-58, AC-59; placeholder action and OpenAI key (G4) → AC-23, AC-24; file count (G5) → AC-34; step order (G6) → D8; trigger defaults (G7) → AC-8; secret status (G8) → AC-11; GitHub App wording (G9) → AC-12; repository choice (G10) → AC-3; install outcomes (G11) → AC-43 to AC-46; row content (G12) → AC-51; Update vs Add repository (G13) → AC-53, AC-54; Stats tab and extra nav (G14) → non-goal; zip wording (G15) → AC-34, OQ-4; disabled targets (G16) → AC-2 — spec-creator, 2026-12-18.
+- D26 Several agents per repository in this iteration (replaces D6) — user, 2026-12-18:
+  (1) per-agent layout `.devdigest/<agent-slug>/` (manifest under `agents/`, skills under `skills/`, memory file), one shared runner at `.devdigest/runner/index.js`, one workflow per agent `.github/workflows/devdigest-<agent-slug>.yml` that sets `DEVDIGEST_DIR` to the agent folder; the slug is fixed at first export and stored on the installation → AC-16, AC-40, AC-86, Interfaces; no runner change, because the runner already reads `DEVDIGEST_DIR` (`agent-runner/src/index.ts:31`);
+  (2) one branch and PR per agent, `devdigest/ci-<agent-slug>`, each agent installed and merged independently → AC-35 to AC-38, NFR-6;
+  (3) each workflow's job and check is named "DevDigest: <agent name>"; "Fail CI on" stays per agent → AC-87, AC-58;
+  (4) a new migration replaces the uniqueness on repository with uniqueness on agent and repository → Interfaces (`ci_installations`);
+  (5) refresh lists runs per installation by that installation's own workflow file; runs stay keyed by GitHub run id and attempt → AC-62, AC-68, AC-69;
+  (6) no handling of the earlier single-agent layout → non-goal, EC-41;
+  (7) the Target block for another agent is removed (AC-6 and the old AC-7 withdrawn or rewritten); a repository where this agent is installed shows "Update", others "Install" → AC-7; the other agents installed in the repository are shown as information → AC-83;
+  (8) re-export cleanup deletes stale files only inside the agent's own folder and never touches other agents' files, replacing the earlier deletion of other manifests under `.devdigest/agents/` → AC-84, AC-85;
+  shared runner file added by two export PRs → accepted known risk (non-goal, EC-37).
+- D27 The per-PR concurrency group includes the agent slug, so that runs of different agents on one PR never share a group and cancel each other; today the group is keyed by PR number only (`server/src/modules/ci/workflow.ts:22`) (follows from D26) → AC-28, EC-39 — spec-creator, 2026-12-18.
+- D28 OQ-17 Slug collisions at first export → the server picks a slug not used by another installation in the same repository and not equal to `runner`, appending `-2`, `-3` as skill slugs do → AC-88, EC-40 — user, 2026-12-18.
 
 ## Open questions
 - OQ-1 How does the server obtain the built runner bundle? Root `.gitignore` un-ignores `agent-runner/dist/` for a non-existent `action.yml`, `agent-runner/.gitignore` ignores `dist/`, and no build exists today; the plan or the user must choose between committing the build, building on server start, or building on export — status: open
@@ -421,3 +462,4 @@ Cut from this iteration on purpose; the implementation plan does not reintroduce
 - OQ-14 The heading keeps the mockup text "Active in N repos" although no activity is detected; N counts installations — status: assumed: as in AC-52
 - OQ-15 Follow-up: `client/messages/en/ci.json` keeps the stale "Requires a GitHub App" text and the unused `publishDialog` keys until the implementation replaces them — status: assumed: replaced during implementation per AC-12
 - OQ-16 Follow-up outside this spec: `.claude/skills/pr-self-review/references/routing.md` does not route `agent-runner/` to reviewers; the main session adds it — status: open
+- OQ-17 Agent slugs come from agent names (`server/src/modules/ci/bundle.ts:9`), so two agents with the same name, or an agent named "runner", would share a folder with another agent or the shared runner at first export — status: assumed: at first export the server picks a slug not used by another installation in that repository and not equal to `runner`, adding `-2`, `-3` as the skill slugs already do; closed: confirmed by the user on 2026-12-18 as D28, required by AC-88

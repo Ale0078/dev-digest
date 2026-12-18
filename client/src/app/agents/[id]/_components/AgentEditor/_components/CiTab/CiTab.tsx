@@ -111,7 +111,8 @@ export function CiTab({ agent }: { agent: Agent }) {
       {wizard && (
         <ExportCiWizard
           agent={agent}
-          takenRepos={data?.taken_repos ?? []}
+          installedRepos={data?.installations.map((i) => i.repo) ?? []}
+          otherAgents={data?.taken_repos ?? []}
           initial={wizard.initial}
           onClose={close}
         />

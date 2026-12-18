@@ -31,13 +31,17 @@ export class FakeGitHubCi extends MockGitHubClient {
   defaultBranch = 'main';
   /** Files already on the default branch, by full path. */
   basePaths: string[] = [];
-  /** Files on the `devdigest/ci` branch head; null = same as the default branch. */
+  /** Files on every `devdigest/ci-*` branch head; null = same as the default branch. */
   branchPaths: string[] | null = null;
-  /** The open PR with head `devdigest/ci`, if any. */
-  openPr: { url: string } | null = null;
+  /** The open PRs by head branch (`devdigest/ci-<slug>`). */
+  openPrs = new Map<string, { url: string }>();
   commits: CommitFilesPayload[] = [];
   prs: OpenPrPayload[] = [];
   runs = new Map<string, WorkflowRunMeta[]>();
+  /** Runs per `"owner/name|workflow-file"`; falls back to `runs` for the repository. */
+  workflowRuns = new Map<string, WorkflowRunMeta[]>();
+  /** The workflow files `listWorkflowRuns` was asked for, in order. */
+  listedWorkflows: string[] = [];
   artifacts = new Map<number, RunArtifactMeta[]>();
   downloads = new Map<number, Uint8Array | null>();
   private failures = new Map<string, Error>();
@@ -77,13 +81,13 @@ export class FakeGitHubCi extends MockGitHubClient {
 
   override async listPaths(repo: RepoRef, ref: string, dir: string): Promise<string[]> {
     this.enter('listPaths', repo);
-    const tree = ref === 'devdigest/ci' ? (this.branchPaths ?? this.basePaths) : this.basePaths;
+    const tree = ref === this.defaultBranch ? this.basePaths : (this.branchPaths ?? this.basePaths);
     return tree.filter((p) => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/'));
   }
 
-  override async findOpenPr(repo: RepoRef, _branch: string): Promise<{ url: string } | null> {
+  override async findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null> {
     this.enter('findOpenPr', repo);
-    return this.openPr;
+    return this.openPrs.get(branch) ?? null;
   }
 
   override async commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
@@ -101,17 +105,19 @@ export class FakeGitHubCi extends MockGitHubClient {
   override async openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
     this.enter('openPullRequest', repo);
     this.prs.push(payload);
-    this.openPr = { url: `https://github.com/${repoKey(repo)}/pull/${this.prs.length}` };
-    return this.openPr;
+    const pr = { url: `https://github.com/${repoKey(repo)}/pull/${this.prs.length}` };
+    this.openPrs.set(payload.head, pr);
+    return pr;
   }
 
   override async listWorkflowRuns(
     repo: RepoRef,
-    _workflowFile: string,
+    workflowFile: string,
     _opts: { perPage: number },
   ): Promise<WorkflowRunMeta[]> {
     this.enter('listWorkflowRuns', repo);
-    return this.runs.get(repoKey(repo)) ?? [];
+    this.listedWorkflows.push(workflowFile);
+    return this.workflowRuns.get(`${repoKey(repo)}|${workflowFile}`) ?? this.runs.get(repoKey(repo)) ?? [];
   }
 
   override async listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifactMeta[]> {
@@ -129,8 +135,9 @@ export class FakeGitHubCi extends MockGitHubClient {
     repo: string,
     run: Partial<WorkflowRunMeta> & { id: number },
     result: unknown | null,
+    workflowFile?: string,
   ): WorkflowRunMeta {
-    const meta = this.addRun(repo, { status: 'completed', conclusion: 'success', ...run });
+    const meta = this.addRun(repo, { status: 'completed', conclusion: 'success', ...run }, workflowFile);
     if (result !== null) {
       const artifactId = run.id * 10 + (run.run_attempt ?? 1);
       this.artifacts.set(run.id, [
@@ -141,7 +148,7 @@ export class FakeGitHubCi extends MockGitHubClient {
     return meta;
   }
 
-  addRun(repo: string, run: Partial<WorkflowRunMeta> & { id: number }): WorkflowRunMeta {
+  addRun(repo: string, run: Partial<WorkflowRunMeta> & { id: number }, workflowFile?: string): WorkflowRunMeta {
     const meta: WorkflowRunMeta = {
       run_attempt: 1,
       status: 'in_progress',
@@ -153,7 +160,9 @@ export class FakeGitHubCi extends MockGitHubClient {
       pr_number: 5,
       ...run,
     };
-    this.runs.set(repo, [meta, ...(this.runs.get(repo) ?? []).filter((r) => r.id !== meta.id || r.run_attempt !== meta.run_attempt)]);
+    const map = workflowFile ? this.workflowRuns : this.runs;
+    const key = workflowFile ? `${repo}|${workflowFile}` : repo;
+    map.set(key, [meta, ...(map.get(key) ?? []).filter((r) => r.id !== meta.id || r.run_attempt !== meta.run_attempt)]);
     return meta;
   }
 }

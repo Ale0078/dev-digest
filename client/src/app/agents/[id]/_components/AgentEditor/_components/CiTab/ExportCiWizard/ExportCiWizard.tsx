@@ -18,7 +18,7 @@ import {
 } from "@/lib/ci";
 import { useCiPreview, useExportCi, useExportCiZip } from "@/lib/hooks/ci";
 import { useRepos } from "@/lib/hooks/core";
-import { canContinueTarget, takenBy, workflowFile } from "./helpers";
+import { canContinueTarget, otherAgentNames, workflowFile } from "./helpers";
 import { ConfigureStep } from "./ConfigureStep";
 import { InstallStep, type InstallDone, type InstallMethod } from "./InstallStep";
 import { PreviewStep, type PreviewState } from "./PreviewStep";
@@ -36,12 +36,16 @@ const [TARGET, CONFIGURE, PREVIEW, INSTALL] = [0, 1, 2, 3];
 
 export function ExportCiWizard({
   agent,
-  takenRepos,
+  installedRepos,
+  otherAgents,
   initial,
   onClose,
 }: {
   agent: Agent;
-  takenRepos: readonly { repo: string; agent_name: string | null }[];
+  /** Repositories this agent is already installed in. */
+  installedRepos: readonly string[];
+  /** Other agents installed per repository (information only). */
+  otherAgents: readonly { repo: string; agent_name: string | null }[];
   initial: WizardInitial | null;
   onClose: () => void;
 }) {
@@ -87,9 +91,8 @@ export function ExportCiWizard({
   const workflowText = edited ?? wf?.contents ?? "";
   const yaml = validateWorkflowYaml(workflowText);
 
-  const taken = takenBy(repo, takenRepos);
   const openrouterOk = agent.provider === "openrouter";
-  const targetOk = canContinueTarget(agent, repo, taken !== null);
+  const targetOk = canContinueTarget(agent, repo);
 
   const runPreview = () =>
     preview.mutate(
@@ -213,7 +216,8 @@ export function ExportCiWizard({
                 repo={repo}
                 onRepo={setRepo}
                 openrouterOk={openrouterOk}
-                takenAgent={taken ? { name: taken.agent_name } : null}
+                installedRepos={installedRepos}
+                otherAgentNames={otherAgentNames(repo, otherAgents)}
               />
             )}
             {step === CONFIGURE && (

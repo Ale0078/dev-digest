@@ -84,13 +84,6 @@ export class CiProviderUnsupportedError extends AppError {
   }
 }
 
-/** Another agent is already installed in this repository (HTTP 409). */
-export class CiRepoTakenError extends AppError {
-  constructor(message = 'Another agent is already installed in this repository') {
-    super('ci_repo_taken', message, 409);
-  }
-}
-
 /** An export to the same repository is already in flight (HTTP 409). */
 export class CiExportInProgressError extends AppError {
   constructor(message = 'An export to this repository is already in progress') {

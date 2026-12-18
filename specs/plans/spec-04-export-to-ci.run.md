@@ -62,3 +62,35 @@ Completed 2026-12-18 after 3 review rounds. Spec ready for `Status: implemented`
 - Approve and apply the new migration (`cd server && pnpm db:migrate`)
 - Run `/pr-self-review` before opening a PR
 - Commit (not done by this run)
+
+---
+# Run — Amendment 1 (several agents per repository)
+Started: 2026-12-18 · Base: 98b71a7 [lab 7]: Export to CI · Spec: SPEC-04 (draft; D26–D28, AC-6 withdrawn, AC-83–88) — user ran `/implement` after approving the amendment
+Pre-existing changes (not part of this run): specs/SPEC-04-export-to-ci.md (D26–D28 edits); migration 0016 is applied to the local DB; local `ci_installations` emptied at the user's request.
+Mode: single-agent (WS1 = A1.1–A1.5)
+
+## Waves (A1)
+| Wave | Stream | Status | Steps done | Blocked / notes |
+|---|---|---|---|---|
+| 1 | WS1 (single) | DONE | A1.1–A1.5 | Migration `0017_noisy_darkstar.sql` generated, not applied (drizzle-kit did not prompt). Server unit 399/400 (known pre-existing failure), it 191 passed; agent-runner 24; client 471; checks.mjs OK; vendor diff empty. V6 has one expected hit (`client/src/lib/ci.test.ts:72`, kept by plan). Deviations: test literal `WORKFLOW` renamed; `prepare()` reads installation/slugs after `effectiveSkills`. |
+
+## Reviews A1 (round 1)
+- Integration: implementer ran V1–V9 + checks.mjs (single-agent mode); main session re-checked vendor diff → empty
+- plan-verifier: met 41 · partial 1 (AC-T10/V6 — plan inconsistency, accepted `client/src/lib/ci.test.ts:72`) · not met 0
+- architecture-reviewer: ISSUES (critical 0 · major 1 · minor 1)
+- security (security-review, scoped to the A1 diff): 0 findings (agent name in `jobs.review.name` rejected: author-controlled, label only, no secrets context)
+- correctness (code-review medium, whole branch): 5 important · 3 nit — confirmed by opening the lines: A1-CR2 (`service.ts:156` slug before lock, zip no lock), A1-CR4 (`sync-service.ts:99` 404 throws), A1-CR5 (no `conclusion` handling in sync)
+
+## Gaps A1
+| ID | Source | Sev | Owner | Round | Status |
+|---|---|---|---|---|---|
+| A1-AR1 | architecture | major | implementer | 1 | open — unique violation (23505) on `ci_installations` not mapped to AppError (`repository.ts:150`) |
+| A1-CR2 | code-review | major | implementer | 1 | open — slug allocated before lock; zip takes no lock → same slug, overwrite/500 (`service.ts:78,156`) |
+| A1-CR4 | code-review | major | implementer | 1 | open — Refresh before the per-agent workflow exists on the default branch → 404 stored as row error (`sync-service.ts:99`) |
+| A1-CR1 | code-review | major | user | 1 | open — 0017 `slug NOT NULL` fails if `ci_installations` has rows (contradicts D26-6 no-legacy) |
+| A1-CR3 | code-review | major (pre-existing) | user | 1 | open — gate/skills snapshot stored at export, before merge |
+| A1-CR5 | code-review | major (pre-existing) | user | 1 | open — cancelled runs stored as failed |
+| A1-CR6 | code-review | nit | user | 1 | open — `${{` in agent name breaks job name |
+| A1-CR7 | code-review | nit (pre-existing) | user | 1 | open — FailOnField save error silent |
+| A1-CR8 | code-review | nit (pre-existing) | user | 1 | open — `wizardErrorKind` misses `github_unavailable`/`github_actions_forbidden` |
+| A1-AR2 | architecture | minor | user | 1 | open — repository derives `manifestPath` via `agentPaths` |

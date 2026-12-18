@@ -35,6 +35,7 @@ export function makeInstallation(over: Partial<CiInstallation> = {}): CiInstalla
     id: "inst1",
     agent_id: "ag1",
     repo: "acme/payments-api",
+    slug: "security-reviewer",
     target_type: "gha",
     installed_at: "2026-12-10T09:00:00.000Z",
     pr_url: "https://github.com/acme/payments-api/pull/9",

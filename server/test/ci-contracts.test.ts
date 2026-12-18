@@ -68,6 +68,7 @@ describe('CI response contracts', () => {
       id: 'i',
       agent_id: 'a',
       repo: 'acme/api',
+      slug: 'security-reviewer',
       target_type: 'gha',
       installed_at: '2026-01-01T00:00:00Z',
       pr_url: null,
@@ -81,6 +82,8 @@ describe('CI response contracts', () => {
     expect(CiInstallation.safeParse(base).success).toBe(true);
     // Expected: a missing gate value is rejected.
     expect(CiInstallation.safeParse({ ...base, ci_fail_on: undefined }).success).toBe(false);
+    // Expected: the slug is required (AC-40).
+    expect(CiInstallation.safeParse({ ...base, slug: undefined }).success).toBe(false);
   });
 
   it('CiRunListItem verdict is only request_changes, comment or null', () => {
@@ -109,13 +112,12 @@ describe('CI response contracts', () => {
     expect(CiRunListItem.safeParse({ ...item, verdict: 'approve' }).success).toBe(false);
   });
 
-  it('CiErrorCode lists the nine hand-off codes', () => {
+  it('CiErrorCode lists the eight hand-off codes', () => {
     // Expected: the enum equals the plan's hand-off table.
     expect([...CiErrorCode.options].sort()).toEqual(
       [
         'ci_export_in_progress',
         'ci_provider_unsupported',
-        'ci_repo_taken',
         'ci_runner_unavailable',
         'github_actions_forbidden',
         'github_error',

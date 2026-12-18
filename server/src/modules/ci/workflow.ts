@@ -1,8 +1,10 @@
 import { stringify } from 'yaml';
 import type { CiPostAs, CiTrigger } from '@devdigest/shared';
-import { ARTIFACT_NAME, RESULT_FILE, RUNNER_COMMAND } from './constants.js';
+import { ARTIFACT_NAME, DEVDIGEST_DIR, RESULT_FILE, RUNNER_COMMAND } from './constants.js';
 
 export interface WorkflowInput {
+  slug: string;
+  agentName: string;
   triggers: CiTrigger[];
   postAs: CiPostAs;
 }
@@ -19,11 +21,12 @@ export function generateWorkflow(input: WorkflowInput): string {
     on: { pull_request: { types } },
     permissions: { contents: 'read', 'pull-requests': 'write', issues: 'write' },
     concurrency: {
-      group: 'devdigest-review-${{ github.event.pull_request.number }}',
+      group: `devdigest-${input.slug}-\${{ github.event.pull_request.number }}`,
       'cancel-in-progress': true,
     },
     jobs: {
       review: {
+        name: `DevDigest: ${input.agentName}`,
         if: 'github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false',
         'runs-on': 'ubuntu-24.04',
         steps: [
@@ -35,6 +38,7 @@ export function generateWorkflow(input: WorkflowInput): string {
             env: {
               OPENROUTER_API_KEY: '${{ secrets.OPENROUTER_API_KEY }}',
               GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+              DEVDIGEST_DIR: `${DEVDIGEST_DIR}/${input.slug}`,
               PR_NUMBER: '${{ github.event.pull_request.number }}',
               DEVDIGEST_POST_AS: input.postAs,
             },

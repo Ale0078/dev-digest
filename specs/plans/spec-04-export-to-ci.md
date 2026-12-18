@@ -605,3 +605,112 @@ All of these go in both copies of `vendor/shared/contracts/eval-ci.ts` unless st
 ### Candidate insights (for the caller to record via engineering-insights)
 - The boot reaper `reapStaleRunningRuns` matches every `agent_runs` row with status `running`, regardless of source. Any non-local run source must be excluded there, or it turns `failed` after a restart. Target: `server/INSIGHTS.md` (Codebase Patterns), after the Q1 fix is verified.
 - GitHub keeps a run's original `created_at` when it is re-run, so a `created>=` filter misses new attempts. Use `updated_at` together with (id, attempt) dedupe. Target: root `INSIGHTS.md` (Tool & Library Notes), only once it is verified against the real API (otherwise Open Questions).
+
+
+## Amendment 1 — several agents per repository
+Spec delta: D26 (replaces D6), D27, D28 · AC-6 withdrawn · AC-7, 28, 35–38, 40, 62, NFR-6 changed · AC-83–88 added · EC-37–42. AC-16/AC-39 text unchanged, but their tests encode the old paths/branch.
+Execution mode: single-agent (≈20 files in 3 packages with a strict contracts → server → client order; the server-side split would share alias-linked packages).
+
+Notes:
+- Wizard data already exists: `AgentCiOverview.installations` (this agent's repos) and `taken_repos` (other agents' repos and names), `server/src/modules/ci/repository.ts:247-290`. No new endpoint.
+- The runner already reads `DEVDIGEST_DIR` (`agent-runner/src/index.ts:31`) and loads `<dir>/agents/*.yaml` and `<dir>/skills/<slug>.md`. No runner change.
+
+### Decisions
+- Layout per agent: `.devdigest/<slug>/agents/<slug>.yaml`, `.devdigest/<slug>/skills/<skill-slug>.md`, `.devdigest/<slug>/memory.jsonl`, `.github/workflows/devdigest-<slug>.yml` with `DEVDIGEST_DIR: .devdigest/<slug>`. One shared runner `.devdigest/runner/index.js`.
+- Branch and PR per agent: `devdigest/ci-<slug>`. PR title stays "Add DevDigest CI review" (AC-36).
+- Slug fixed at first export and stored on the installation; `-2/-3` on collision; never `runner` (AC-88).
+- Re-export deletes stale paths only inside `.devdigest/<slug>/` (replaces the CR-1/CR-10 cleanup of `.devdigest/agents/`); "list on the tree the commit is built from" stays.
+- No legacy single-agent layout handling. `CiRepoTakenError` and code `ci_repo_taken` removed.
+- Planner choice: keep column `manifest_path` (written with the per-agent manifest path) so `drizzle-kit generate` does not stop on a rename prompt; reads use `slug`.
+- Planner choice: keep field name `taken_repos` on `AgentCiOverview`; only its doc comment changes (AC-83).
+- Planner choice: export lock stays per repository, in-process (C17); it also makes slug allocation safe in one process.
+
+### Steps
+| # | Module | Files (create / modify) | Change | Skills to apply | Review lenses | Constraints | Tests (add / update) | Covers |
+|---|---|---|---|---|---|---|---|---|
+| A1.1 | shared-contracts | M `server/src/vendor/shared/contracts/eval-ci.ts` · M `server/src/vendor/shared/adapters.ts` (comment) · copy both to `client/src/vendor/shared/…` · M `client/src/test/ci-fixtures.tsx` | `CiInstallation` + `slug: z.string()`; `CiErrorCode` − `'ci_repo_taken'`; `taken_repos` comment → "other agents installed per repository (AC-83)"; manifest-path comment → `.devdigest/<agent-slug>/agents/<agent-slug>.yaml`; `CommitFilesPayload.branch` example → `devdigest/ci-<slug>`; `makeInstallation` + `slug: "security-reviewer"` | zod, react-testing-library | typescript-expert, frontend-ui-architecture | C6, C12, C22 | U `server/test/ci-contracts.test.ts`: `slug` in `base`; 8 error codes without `ci_repo_taken`; missing `slug` rejected | AC-6, AC-40, Interfaces |
+| A1.2 | server (db) | M `server/src/db/schema/ci.ts` · C `server/src/db/migrations/0017_*.sql` + `meta/0017_snapshot.json` + M `meta/_journal.json` (generated) | Add `slug: text('slug').notNull()`; replace `ci_installations_repo_uq` with `ci_installations_agent_repo_uq (agent_id, repo_id)` and `ci_installations_repo_slug_uq (repo_id, slug)`; keep `agentIdx`, `manifestPath`; `cd server && pnpm db:generate` | drizzle-orm-patterns, postgresql-table-design, onion-architecture | security | C7, C27, C30 | none (A1.4 it-tests) | D26(4), AC-88 |
+| A1.3 | server (domain) | M `server/src/modules/ci/constants.ts` · M `bundle.ts` · M `workflow.ts` | constants: remove `CI_BRANCH`, `MANIFEST_DIR`, `WORKFLOW_FILE`, `WORKFLOW_PATH`, `MEMORY_PATH`; add `CI_BRANCH_PREFIX = 'devdigest/ci-'`, `RESERVED_SLUGS = ['runner']`. bundle: pure `agentPaths(slug)` → `{ dir, manifest, skillsDir, memory, workflowFile, workflowPath, branch }`; pure `allocateSlug(name, taken)` (slugify, then `-2`, `-3` while in `taken ∪ RESERVED_SLUGS`); `BundleInput` takes `slug`. workflow: `WorkflowInput` + `slug`, `agentName`; concurrency group `devdigest-${slug}-${{ github.event.pull_request.number }}`; `jobs.review.name: DevDigest: ${agentName}`; runner step env `DEVDIGEST_DIR: .devdigest/${slug}` | onion-architecture | security | C1, C27, C28, C29 | U `ci-domain.test.ts`: AC-16 per-agent paths; AC-17 editable path; AC-40 "stored slug wins"; ADD `allocateSlug` (Bot+[bot]→bot-2; +[bot,bot-2]→bot-3; Runner→runner-2). U `ci-workflow.test.ts`: AC-28 per slug+PR, slugs a/b differ; ADD AC-86 (`DEVDIGEST_DIR`, shared runner command); ADD AC-87 (job name) | AC-16, 28, 86, 87, 88 |
+| A1.4 | server (ports, infra, app) | M `server/src/modules/ci/{types,repository,service,sync-service}.ts` · M `server/src/platform/errors.ts` · M `routes.ts` (comment) · M `server/test/helpers/fake-github-ci.ts` · M `server/test/{ci-export.it,ci-sync.it,github-ci-adapter}.test.ts` | See detail | onion-architecture, drizzle-orm-patterns, fastify-best-practices | security | C1, C3, C8, C17, C27, C28, C31 | See detail | AC-6, 35–40, 62, 84, 85, 88, NFR-6 |
+| A1.5 | client | M `…/CiTab/ExportCiWizard/{helpers.ts,TargetStep.tsx,ExportCiWizard.tsx,ExportCiWizard.test.tsx}` · M `…/CiTab/CiTab.tsx` · M `client/messages/en/ci.json` | See detail | frontend-ui-architecture, react-best-practices, next-best-practices, react-testing-library | none | C9, C10, C12, C25 | See detail | AC-7, AC-83, AC-6 |
+
+**A1.4 detail**
+- types.ts: `StoredInstallation.manifestPath` → `slug`; `InstallationUpsert` + `slug` (keeps `manifestPath = agentPaths(slug).manifest`); `CiStore.findInstallationByRepo(repoId)` → `findInstallation(agentId, repoId)`; + `repoSlugs(repoId): Promise<string[]>`; upsert doc no longer mentions `CiRepoTakenError`.
+- repository.ts: `findInstallation` filters both ids; `repoSlugs` selects `slug` by `repo_id`; `upsertInstallation` → `onConflictDoUpdate({ target: [agentId, repoId], set: {…same as today, never slug/agentId/repoId} })`, no `setWhere`, no `CiRepoTakenError`; DTO/stored mappers map `slug`.
+- service.ts: `prepare` drops the repo-taken guard (order agent → repo → provider → runner); `existing = findInstallation(agent.id, repo.id)`; `slug = existing?.slug ?? allocateSlug(agent.name, await store.repoSlugs(repo.id))`; `Prepared.slug`. `export()`: `paths = agentPaths(p.slug)`; `open = findOpenPr(ref, paths.branch)`; `parent = open === null ? base : paths.branch`; list sequentially on `parent`: `paths.dir`, `${paths.dir}/agents`, `paths.skillsDir` (non-recursive port); `stale` = listed − bundle; `commitFiles({ branch: paths.branch, …, deletePaths: stale })`; `openPullRequest({ head: paths.branch, … })`; upsert with `slug`, `manifestPath: paths.manifest`. `exportZip` stores `slug` the same way.
+- sync-service.ts: `listWorkflowRuns(ref, agentPaths(inst.slug).workflowFile, …)`.
+- errors.ts: delete `CiRepoTakenError`. routes.ts: header comment → `devdigest/ci-<slug>`.
+- Fake: `openPr` → `openPrs: Map<branch, {url}>`; `listPaths` tree = `ref === defaultBranch ? basePaths : (branchPaths ?? basePaths)`; `workflowRuns: Map<"repo|file", runs>` + `listedWorkflows: string[]`, falling back to `runs.get(repo)`; `addRun`/`addCompletedRun` optional `workflowFile`.
+- ci-export.it: `openPrs` everywhere (cleared in `beforeEach`); AC-6 → "withdrawn / EC-5: agent B on A's repo → 200 on preview, export, zip; writes only `.devdigest/agent-b/`, shared runner, `devdigest-agent-b.yml`, on `devdigest/ci-agent-b`"; AC-35/36 branch `devdigest/ci-agent-a`; AC-37 A's and B's PRs open → A's URL, no new PR, B's entry unchanged; AC-39 every branch starts `devdigest/ci-`, never base; AC-40 rename + re-export keeps `agent-a` paths and branch; CR-1/CR-10a/b per-agent paths; ADD AC-84 (only the unlinked skill deleted, B's files present in base untouched); ADD AC-85 (nothing under `.devdigest/agent-b/`, B's workflow, or `devdigest/ci-agent-b`); ADD AC-88 ("Bot", "Bot!", "Runner" → `bot`, `bot-2`, `runner-2`; `bot-2` commit only under own paths, branch `devdigest/ci-bot-2`); NFR-6 on `openPrs`.
+- ci-sync.it: ADD AC-62 two agents (zip-install "Agent C" on REPO_A; 2 runs under `devdigest-agent-a.yml`, 1 under `devdigest-agent-c.yml`; both files listed; 2 runs for A, 1 for C; delete C's installation in `finally`).
+- github-ci-adapter.test: literals → `devdigest/ci-agent-a`, `devdigest-agent-a.yml`, `.devdigest/agent-a/agents` (consistency only).
+
+**A1.5 detail**
+- helpers.ts: `takenBy` → pure `otherAgentNames(repo, others): (string|null)[]`; add pure `repoAction(repo, installedRepos): 'update'|'install'`; `canContinueTarget` drops `isTaken`.
+- ExportCiWizard.tsx: props `installedRepos: readonly string[]`, `otherAgents: readonly { repo; agent_name: string|null }[]` replace `takenRepos`; passed to TargetStep.
+- TargetStep.tsx: option label `exportWizard.repoOptionUpdate|repoOptionInstall`; the `role="alert"` taken block → `role="status"` info line (`s.hint`) only when names exist: `exportWizard.otherAgents` (`{repo}`, `{agents}` joined ", ", null → `exportWizard.anotherAgent`).
+- CiTab.tsx: `installedRepos={data?.installations.map((i) => i.repo) ?? []}`, `otherAgents={data?.taken_repos ?? []}`.
+- ci.json: remove `repoTaken`; add `repoOptionUpdate` "{repo} — Update", `repoOptionInstall` "{repo} — Install", `otherAgents` "Also in CI in {repo}: {agents}"; `installCardBody` → "…from this agent's own devdigest/ci-… branch."
+- ExportCiWizard.test.tsx: `open()` defaults `installedRepos={[]} otherAgents={[]}`; AC-3 option texts "… — Install"; AC-7 (installed repo shows Update, other Install, Continue enabled for both); AC-83 (B, C on billing-worker → "Also in CI in acme/billing-worker: B, C", Continue enabled; none for payments-api). `client/src/lib/ci.test.ts:72` unchanged.
+
+### Skill rules per step
+- A1.1 zod: change shape only in the `z.object` field list; keep `z.infer` types next to schemas; remove the enum member, no parallel union.
+- A1.2 postgresql-table-design: `slug NOT NULL`; `(repo_id, slug)` leads with `repo_id`, so it also covers the FK and `repoSlugs`. drizzle-orm-patterns: generate with Drizzle Kit; never hand-edit SQL/meta.
+- A1.3 onion-architecture: domain files have no I/O; `allocateSlug` takes the taken slugs as an argument.
+- A1.4 onion-architecture: service depends only on `CiStore` and `GitHubClient`; new store methods declared in `types.ts`, implemented in `repository.ts`; no `*Row` leaves the repository. drizzle: conflict `target` = exactly the unique index columns. fastify: errors stay thrown `AppError`s.
+- A1.5 frontend-ui-architecture: rules are pure functions in `helpers.ts`; data from existing `useCiOverview` via props. react-best-practices: derive during render, no state/effects. next: keep `"use client"`; types-only import from `@devdigest/shared` (C12). RTL: query by role and accessible text.
+
+### Constraints added
+- C17 (amended) Export lock stays per repository, in-process. DB backstops: unique `(agent_id, repo_id)` and `(repo_id, slug)`; `ci_installations_repo_uq` dropped.
+- C27 A stored slug is never recomputed; only a first export calls `allocateSlug` (AC-40, D26(1), D28).
+- C28 An export writes/deletes only `.devdigest/<own-slug>/**`, `.devdigest/runner/index.js`, `.github/workflows/devdigest-<own-slug>.yml`, on `devdigest/ci-<own-slug>`; stale listing only inside its own folder, on the tree the commit is built from (AC-84, AC-85).
+- C29 No change to `agent-runner/src/**` or `reviewer-core/**`.
+- C30 The new migration only from `cd server && pnpm db:generate`; 0000–0016 immutable; nothing applied; if drizzle-kit prompts, stop and report.
+- C31 The upsert conflict target must match a unique index exactly.
+
+### Acceptance criteria added
+| Spec ID | Step | Checked by |
+|---|---|---|
+| AC-6 (withdrawn) | A1.1, A1.4 | ci-export.it "AC-6 withdrawn / EC-5"; ci-contracts error codes |
+| AC-7 | A1.5 | ExportCiWizard.test "AC-7: Update/Install, Continue enabled" |
+| AC-16 | A1.3 | ci-domain "AC-16" (per-agent paths) |
+| AC-28 | A1.3 | ci-workflow "AC-28: slug + PR; two agents differ" |
+| AC-35, AC-36 | A1.4 | ci-export.it "AC-35/36: devdigest/ci-agent-a" |
+| AC-37 | A1.4 | ci-export.it "AC-37: B's open PR unchanged" |
+| AC-38 | A1.4 | ci-export.it "AC-38" (resetToBase on the agent's branch) |
+| AC-39 | A1.4 | ci-export.it "AC-39: devdigest/ci-*, never base" |
+| AC-40 | A1.3, A1.4 | ci-domain "stored slug wins"; ci-export.it "AC-40" |
+| AC-62 | A1.4 | ci-sync.it "AC-62: two agents in one repo" |
+| AC-83 | A1.5 | ExportCiWizard.test "AC-83" |
+| AC-84 | A1.4 | ci-export.it "AC-84"; CR-1/CR-10a/b |
+| AC-85 | A1.4 | ci-export.it "AC-85" |
+| AC-86 | A1.3 | ci-workflow "AC-86"; ci-domain workflow path |
+| AC-87 | A1.3 | ci-workflow "AC-87" |
+| AC-88 | A1.3, A1.4 | ci-domain `allocateSlug`; ci-export.it "AC-88" |
+| NFR-6 | A1.4 | ci-export.it "NFR-6" |
+
+Technical: AC-T7 vendor copies identical (V1) · AC-T8 exactly one new migration 0017 (drops `ci_installations_repo_uq`, adds `slug text NOT NULL`, creates the two unique indexes), none changed, none applied (V7) · AC-T9 no change in `agent-runner/src` or `reviewer-core` (V8) · AC-T10 no reference to the single-agent constants or the removed error (V6) · AC-T11 CI app/domain files import no outer rings (V9).
+
+### Verification (for this amendment; run in order)
+1. `diff -r server/src/vendor/shared client/src/vendor/shared` → nothing.
+2. `cd server && pnpm typecheck && pnpm exec vitest run --exclude '**/*.it.test.ts'` (known pre-existing `git-adapter-safety.test.ts` failure excluded).
+3. `cd server && pnpm exec vitest run .it.test`.
+4. `cd agent-runner && npm run typecheck && npm test`.
+5. `cd client && pnpm typecheck && pnpm test`.
+6. `rg -n "CI_BRANCH\b|MANIFEST_DIR|WORKFLOW_FILE\b|WORKFLOW_PATH|MEMORY_PATH|manifestPathFor|CiRepoTakenError|ci_repo_taken|repoTaken|takenBy|devdigest-review\.yml" server/src client/src client/messages server/test` → nothing.
+7. `git status --porcelain server/src/db/migrations` → only 0017 sql + snapshot added and `_journal.json` modified beyond the existing 0016 entries; show the 0017 SQL to the user.
+8. `git diff --stat -- agent-runner/src reviewer-core` → nothing.
+9. `grep -lE "drizzle-orm|db/schema|db/client|from 'fastify'" server/src/modules/ci/{service,sync-service,workflow,bundle,constants,types}.ts` → nothing.
+
+### Execution
+| Stream | Agent | Steps | Owns files | Depends on | Wave |
+|---|---|---|---|---|---|
+| WS1 | implementer | A1.1–A1.5 | all files in the Steps table | — | 1 |
+| Integration | main session | — | — | WS1 | last |
+
+### Risks
+- `slug` is NOT NULL without default: 0017 fails if `ci_installations` has rows (the local table is empty now).
+- The agent name goes into `jobs.review.name`, where Actions evaluates `${{ … }}`; author-controlled — for the security reviewer.
+- Stale cleanup lists only the agent folder, `agents/`, `skills/` (non-recursive port); files hand-added deeper are not deleted. Accepted.
+- A deleted agent frees its slug but leaves its files; a later agent with the same slug deletes them as stale in its own folder (consistent with AC-84).
+- Two server processes exporting at once: the `(repo_id, slug)` index fails one with a 500. Single-process MVP (C17).

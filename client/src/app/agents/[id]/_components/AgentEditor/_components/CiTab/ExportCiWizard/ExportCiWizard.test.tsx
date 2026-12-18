@@ -36,7 +36,7 @@ const AGENT: Agent = {
   version: 1,
 };
 
-const WORKFLOW = ".github/workflows/devdigest-review.yml";
+const WORKFLOW = ".github/workflows/devdigest-security-reviewer.yml";
 const FILES: CiFile[] = [
   { path: ".devdigest/agents/security-reviewer.yaml", contents: "name: Security Reviewer\n", editable: false },
   { path: ".devdigest/skills/a.md", contents: "### a\n", editable: false },
@@ -67,7 +67,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const open = (over: Partial<Parameters<typeof ExportCiWizard>[0]> = {}) =>
-  renderWithIntl(<ExportCiWizard agent={AGENT} takenRepos={[]} initial={null} onClose={vi.fn()} {...over} />);
+  renderWithIntl(<ExportCiWizard agent={AGENT} installedRepos={[]} otherAgents={[]} initial={null} onClose={vi.fn()} {...over} />);
 
 const cont = () => screen.getByRole("button", { name: /Continue/ });
 const pick = (full: string) =>
@@ -117,8 +117,8 @@ describe("ExportCiWizard · Target", () => {
     // Expected: a placeholder plus the two workspace repositories, and no text box.
     expect(picker.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "Select a repository",
-      "acme/payments-api",
-      "acme/billing-worker",
+      "acme/payments-api — Install",
+      "acme/billing-worker — Install",
     ]);
     expect(screen.queryByRole("textbox")).toBeNull();
   });
@@ -131,14 +131,35 @@ describe("ExportCiWizard · Target", () => {
     expect(cont()).toBeDisabled();
   });
 
-  it("disables Continue for a repository another agent already runs in (AC-7)", () => {
-    open({ takenRepos: [{ repo: "acme/billing-worker", agent_name: "Perf Reviewer" }] });
+  it("labels the agent's own repository Update and the others Install; Continue stays enabled (AC-7)", () => {
+    open({ installedRepos: ["acme/payments-api"] });
+    const picker = within(screen.getByRole("group", { name: "Target repository" }));
+    // Expected: Update for the installed repository, Install for the other.
+    expect(picker.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Select a repository",
+      "acme/payments-api — Update",
+      "acme/billing-worker — Install",
+    ]);
+    for (const full of ["acme/payments-api", "acme/billing-worker"]) {
+      pick(full);
+      expect(cont()).toBeEnabled();
+    }
+  });
+
+  it("names the other agents in the repository as information, without blocking (AC-83)", () => {
+    open({
+      otherAgents: [
+        { repo: "acme/billing-worker", agent_name: "B" },
+        { repo: "acme/billing-worker", agent_name: "C" },
+      ],
+    });
     pick("acme/billing-worker");
-    // Expected: the conflict message names the repository and the agent; Continue is disabled.
-    expect(
-      screen.getByText("acme/billing-worker already runs Perf Reviewer in CI. One agent per repository is supported."),
-    ).toBeInTheDocument();
-    expect(cont()).toBeDisabled();
+    // Expected: an info line lists both agents; Continue is enabled.
+    expect(screen.getByText("Also in CI in acme/billing-worker: B, C")).toBeInTheDocument();
+    expect(cont()).toBeEnabled();
+    pick("acme/payments-api");
+    // Expected: no line for a repository without other agents.
+    expect(screen.queryByText(/Also in CI in/)).toBeNull();
   });
 
   it("is prefilled with an installation's values (AC-53)", () => {

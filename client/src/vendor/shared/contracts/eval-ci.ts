@@ -175,9 +175,9 @@ export type CiFile = z.infer<typeof CiFile>;
  * AgentManifest — the agent contract shared by the studio and the CI runner.
  *
  * The studio (`CiService.agentYaml`) WRITES this shape to
- * `.devdigest/agents/<slug>.yaml`; the agent-runner READS it. Keeping one Zod
+ * `.devdigest/<agent-slug>/agents/<agent-slug>.yaml`; the agent-runner READS it. Keeping one Zod
  * schema for both ends guarantees the formats never drift. `skills` are slugs
- * resolved to `.devdigest/skills/<slug>.md`.
+ * resolved to `.devdigest/<agent-slug>/skills/<skill-slug>.md`.
  */
 export const AgentManifest = z.object({
   name: z.string().min(1),
@@ -210,7 +210,6 @@ export type CiPostAs = z.infer<typeof CiPostAs>;
 export const CiErrorCode = z.enum([
   'ci_runner_unavailable',
   'ci_provider_unsupported',
-  'ci_repo_taken',
   'ci_export_in_progress',
   'github_token_missing',
   'github_workflow_scope',
@@ -258,6 +257,8 @@ export const CiInstallation = z.object({
   id: z.string(),
   agent_id: z.string(),
   repo: z.string(),
+  /** Fixed at the first export; names the agent's folder, branch and workflow file. */
+  slug: z.string(),
   target_type: CiTarget,
   installed_at: z.string(),
   pr_url: z.string().nullable(),
@@ -310,7 +311,7 @@ export type CiRunListPage = z.infer<typeof CiRunListPage>;
 /** Response of `GET /agents/:id/ci`. */
 export const AgentCiOverview = z.object({
   installations: z.array(CiInstallation.extend({ latest_run: CiRunListItem.nullable() })),
-  /** Repositories other agents of the workspace are installed in (AC-7). */
+  /** Other agents installed per repository, shown as information only (AC-83). */
   taken_repos: z.array(z.object({ repo: z.string(), agent_name: z.string().nullable() })),
   runs: CiRunListPage,
 });

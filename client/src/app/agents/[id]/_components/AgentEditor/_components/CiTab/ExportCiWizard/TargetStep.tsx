@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, FormField, SelectInput } from "@devdigest/ui";
 import type { Repo } from "@devdigest/shared";
+import { repoAction } from "./helpers";
 import { s } from "./styles";
 
 const OTHER_TARGETS = ["circle", "jenkins", "cli"] as const;
@@ -14,20 +15,31 @@ export function TargetStep({
   repo,
   onRepo,
   openrouterOk,
-  takenAgent,
+  installedRepos,
+  otherAgentNames,
 }: {
   repos: readonly Repo[];
   reposLoading: boolean;
   repo: string;
   onRepo: (repo: string) => void;
   openrouterOk: boolean;
-  /** Set when another agent already runs in the selected repository: its name or null (deleted). */
-  takenAgent: { name: string | null } | null;
+  /** Repositories this agent is already installed in: they read "Update", the others "Install". */
+  installedRepos: readonly string[];
+  /** Other agents installed in the selected repository (null = deleted agent); information only. */
+  otherAgentNames: readonly (string | null)[];
 }) {
   const t = useTranslations("ci");
   const options = [
     { value: "", label: reposLoading ? t("exportWizard.reposLoading") : t("exportWizard.repoPlaceholder") },
-    ...repos.map((r) => ({ value: r.full_name, label: r.full_name })),
+    ...repos.map((r) => ({
+      value: r.full_name,
+      label: t(
+        repoAction(r.full_name, installedRepos) === "update"
+          ? "exportWizard.repoOptionUpdate"
+          : "exportWizard.repoOptionInstall",
+        { repo: r.full_name },
+      ),
+    })),
   ];
   return (
     <>
@@ -62,9 +74,12 @@ export function TargetStep({
           {t("exportWizard.openrouterOnly")}
         </div>
       )}
-      {takenAgent && (
-        <div role="alert" style={s.error}>
-          {t("exportWizard.repoTaken", { repo, agent: takenAgent.name ?? t("exportWizard.anotherAgent") })}
+      {otherAgentNames.length > 0 && (
+        <div role="status" style={s.hint}>
+          {t("exportWizard.otherAgents", {
+            repo,
+            agents: otherAgentNames.map((n) => n ?? t("exportWizard.anotherAgent")).join(", "),
+          })}
         </div>
       )}
     </>

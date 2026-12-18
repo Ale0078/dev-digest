@@ -10,15 +10,14 @@ import type {
 import {
   CiExportInProgressError,
   CiProviderUnsupportedError,
-  CiRepoTakenError,
   CiRunnerUnavailableError,
   ConfigError,
   GitHubTokenMissingError,
   NotFoundError,
   ValidationError,
 } from '../../platform/errors.js';
-import { buildBundle, manifestPathFor } from './bundle.js';
-import { CI_BRANCH, COMMIT_MESSAGE, MANIFEST_DIR, MSG, PR_TITLE } from './constants.js';
+import { agentPaths, allocateSlug, buildBundle } from './bundle.js';
+import { COMMIT_MESSAGE, MSG, PR_TITLE } from './constants.js';
 import type { RunnerBundle } from './ports.js';
 import type { CiAgent, CiAgentsPort, CiRepo, CiSkill, CiStore, ExportedSkill } from './types.js';
 import { zipFiles } from './zip.js';
@@ -36,7 +35,8 @@ interface Prepared {
   agent: CiAgent;
   repo: CiRepo;
   skills: CiSkill[];
-  manifestPath: string;
+  /** The stored slug of an existing installation, else a newly allocated one (D26). */
+  slug: string;
   /** The open-PR link of an existing installation, kept by a zip export. */
   existingPrUrl: string | null;
   runner: string;
@@ -69,7 +69,7 @@ export class CiExportService {
     return { files: this.files(p, input.triggers, input.post_as) };
   }
 
-  /** Commit the bundle to `devdigest/ci`, open the PR when none is open, record the installation. */
+  /** Commit the bundle to the agent's `devdigest/ci-<slug>` branch, open the PR when none is open, record the installation. */
   async export(workspaceId: string, agentId: string, input: CiExportInput): Promise<CiExport> {
     if (input.action !== 'open_pr') throw new ValidationError(MSG.filesViaZip);
     const p = await this.prepare(workspaceId, agentId, input.repo);
@@ -81,14 +81,19 @@ export class CiExportService {
       const github = await this.githubClient();
       const ref = repoRef(p.repo.fullName);
       const base = await github.getDefaultBranch(ref);
-      const open = await github.findOpenPr(ref, CI_BRANCH);
-      // A manifest left by a deleted agent would leave two in the directory and break the runner.
+      const paths = agentPaths(p.slug);
+      const open = await github.findOpenPr(ref, paths.branch);
+      // Only this agent's own folder is cleaned (AC-84); other agents' files are never listed.
       const keep = new Set(files.map((f) => f.path));
       // List on the tree the commit is built from: the PR branch head when it is kept, else base.
-      const parent = open === null ? base : CI_BRANCH;
-      const stale = (await github.listPaths(ref, parent, MANIFEST_DIR)).filter((path) => !keep.has(path));
+      const parent = open === null ? base : paths.branch;
+      const listed: string[] = [];
+      for (const dir of [paths.dir, `${paths.dir}/agents`, paths.skillsDir]) {
+        listed.push(...(await github.listPaths(ref, parent, dir)));
+      }
+      const stale = [...new Set(listed)].filter((path) => !keep.has(path));
       await github.commitFiles(ref, {
-        branch: CI_BRANCH,
+        branch: paths.branch,
         base,
         resetToBase: open === null,
         message: COMMIT_MESSAGE,
@@ -97,7 +102,7 @@ export class CiExportService {
       });
       const prUrl =
         open?.url ??
-        (await github.openPullRequest(ref, { title: PR_TITLE, head: CI_BRANCH, base, body: PR_BODY })).url;
+        (await github.openPullRequest(ref, { title: PR_TITLE, head: paths.branch, base, body: PR_BODY })).url;
       const installation = await this.deps.store.upsertInstallation({
         agentId: p.agent.id,
         repoId: p.repo.id,
@@ -106,7 +111,7 @@ export class CiExportService {
         ciFailOn: p.agent.ciFailOn,
         triggers: input.triggers,
         postAs: input.post_as,
-        manifestPath: p.manifestPath,
+        slug: p.slug,
         exportedSkills: this.snapshot(p.skills),
         installedAt: this.deps.now(),
       });
@@ -129,7 +134,7 @@ export class CiExportService {
       ciFailOn: p.agent.ciFailOn,
       triggers: input.triggers,
       postAs: input.post_as,
-      manifestPath: p.manifestPath,
+      slug: p.slug,
       exportedSkills: this.snapshot(p.skills),
       installedAt: this.deps.now(),
     });
@@ -143,17 +148,18 @@ export class CiExportService {
     const repo = await this.deps.store.findRepo(workspaceId, repoName);
     if (!repo) throw new NotFoundError('Repository not found');
     if (agent.provider !== 'openrouter') throw new CiProviderUnsupportedError();
-    const existing = await this.deps.store.findInstallationByRepo(repo.id);
-    if (existing && existing.agentId !== agent.id) throw new CiRepoTakenError();
     const runner = await this.deps.runnerBundle.read();
     if (runner === null) throw new CiRunnerUnavailableError();
     const skills = await this.deps.agents.effectiveSkills(agent.id);
+    const existing = await this.deps.store.findInstallation(agent.id, repo.id);
+    // The stored slug wins; only a first export allocates one (AC-40, AC-88).
+    const slug = existing?.slug ?? allocateSlug(agent.name, await this.deps.store.repoSlugs(repo.id));
     return {
       agent,
       repo,
       skills,
       runner,
-      manifestPath: existing?.manifestPath || manifestPathFor(agent.name),
+      slug,
       existingPrUrl: existing?.prUrl ?? null,
     };
   }
@@ -167,7 +173,7 @@ export class CiExportService {
     return buildBundle({
       agent: p.agent,
       skills: p.skills,
-      manifestPath: p.manifestPath,
+      slug: p.slug,
       runner: p.runner,
       triggers,
       postAs,

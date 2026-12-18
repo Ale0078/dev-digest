@@ -8,7 +8,7 @@ import type {
 } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import { CiRepoTakenError } from '../../platform/errors.js';
+import { agentPaths } from './bundle.js';
 import type {
   CiRepo,
   CiRunStatusValue,
@@ -27,6 +27,7 @@ function installationToDto(row: InstallationRow): CiInstallation {
     id: row.id,
     agent_id: row.agentId,
     repo: row.repo,
+    slug: row.slug,
     target_type: row.targetType,
     installed_at: row.installedAt.toISOString(),
     pr_url: row.prUrl,
@@ -46,7 +47,7 @@ function toStored(row: InstallationRow, agentModel: string): StoredInstallation 
     repoId: row.repoId,
     repo: row.repo,
     ciFailOn: row.ciFailOn as StoredInstallation['ciFailOn'],
-    manifestPath: row.manifestPath,
+    slug: row.slug,
     prUrl: row.prUrl,
     exportedSkills: row.exportedSkills as ExportedSkill[],
     lastSyncedAt: row.lastSyncedAt,
@@ -95,14 +96,22 @@ export class CiRepository implements CiStore {
     return row ?? null;
   }
 
-  async findInstallationByRepo(repoId: string): Promise<StoredInstallation | null> {
+  async findInstallation(agentId: string, repoId: string): Promise<StoredInstallation | null> {
     const [row] = await this.db
       .select({ inst: t.ciInstallations, model: t.agents.model })
       .from(t.ciInstallations)
       .innerJoin(t.agents, eq(t.agents.id, t.ciInstallations.agentId))
-      .where(eq(t.ciInstallations.repoId, repoId))
+      .where(and(eq(t.ciInstallations.agentId, agentId), eq(t.ciInstallations.repoId, repoId)))
       .limit(1);
     return row ? toStored(row.inst, row.model) : null;
+  }
+
+  async repoSlugs(repoId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ slug: t.ciInstallations.slug })
+      .from(t.ciInstallations)
+      .where(eq(t.ciInstallations.repoId, repoId));
+    return rows.map((r) => r.slug);
   }
 
   async upsertInstallation(input: InstallationUpsert): Promise<CiInstallation> {
@@ -116,17 +125,16 @@ export class CiRepository implements CiStore {
       ciFailOn: input.ciFailOn,
       triggers: input.triggers,
       postAs: input.postAs,
-      manifestPath: input.manifestPath,
+      slug: input.slug,
+      manifestPath: agentPaths(input.slug).manifest,
       exportedSkills: input.exportedSkills,
     };
-    // The unique index on repo_id is the backstop of the service's repo-taken guard:
-    // the update only applies to the agent's own installation, so a race with another
-    // agent leaves the row untouched and returns nothing.
+    // The conflict target is the unique index (agent_id, repo_id); slug is fixed at the first export.
     const rows = await this.db
       .insert(t.ciInstallations)
       .values(values)
       .onConflictDoUpdate({
-        target: t.ciInstallations.repoId,
+        target: [t.ciInstallations.agentId, t.ciInstallations.repoId],
         set: {
           repo: values.repo,
           installedAt: values.installedAt,
@@ -137,12 +145,9 @@ export class CiRepository implements CiStore {
           manifestPath: values.manifestPath,
           exportedSkills: values.exportedSkills,
         },
-        setWhere: sql`${t.ciInstallations.agentId} = excluded.agent_id`,
       })
       .returning();
-    const row = rows[0];
-    if (!row) throw new CiRepoTakenError();
-    return installationToDto(row);
+    return installationToDto(rows[0]!);
   }
 
   async listInstallations(workspaceId: string): Promise<StoredInstallation[]> {

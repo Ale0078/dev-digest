@@ -3,7 +3,7 @@ import { parse } from 'yaml';
 import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
 import { gateTriggered, countBlockers, renderSkillBlock } from '@devdigest/reviewer-core';
 import { AgentManifest, type CiFailOn, type Finding } from '@devdigest/shared';
-import { buildBundle, manifestPathFor, skillSlugs, slugify } from '../src/modules/ci/bundle.js';
+import { agentPaths, allocateSlug, buildBundle, skillSlugs, slugify } from '../src/modules/ci/bundle.js';
 import { parseResultArtifact } from '../src/modules/ci/artifact.js';
 import { ciBlockers, ciVerdict } from '../src/modules/ci/verdict.js';
 import { zipFiles } from '../src/modules/ci/zip.js';
@@ -30,7 +30,7 @@ function bundle(over: Partial<Parameters<typeof buildBundle>[0]> = {}) {
   return buildBundle({
     agent,
     skills,
-    manifestPath: manifestPathFor(agent.name),
+    slug: 'security-reviewer',
     runner: '// runner',
     triggers: ['opened', 'synchronize'],
     postAs: 'github_review',
@@ -39,16 +39,16 @@ function bundle(over: Partial<Parameters<typeof buildBundle>[0]> = {}) {
 }
 
 describe('buildBundle', () => {
-  it('AC-16: lists the manifest, one file per skill, empty memory, the runner and the workflow', () => {
+  it('AC-16: lists the manifest, one file per skill, empty memory, the runner and the workflow under the agent slug', () => {
     const files = bundle();
-    // Expected: 6 files at the fixed paths, in this order.
+    // Expected: 6 files at the per-agent paths, in this order; only the runner is shared.
     expect(files.map((f) => f.path)).toEqual([
-      '.devdigest/agents/security-reviewer.yaml',
-      '.devdigest/skills/sql-rules.md',
-      '.devdigest/skills/auth.md',
-      '.devdigest/memory.jsonl',
+      '.devdigest/security-reviewer/agents/security-reviewer.yaml',
+      '.devdigest/security-reviewer/skills/sql-rules.md',
+      '.devdigest/security-reviewer/skills/auth.md',
+      '.devdigest/security-reviewer/memory.jsonl',
       '.devdigest/runner/index.js',
-      '.github/workflows/devdigest-review.yml',
+      '.github/workflows/devdigest-security-reviewer.yml',
     ]);
     // Expected: memory is empty.
     expect(files.find((f) => f.path.endsWith('memory.jsonl'))?.contents).toBe('');
@@ -57,7 +57,7 @@ describe('buildBundle', () => {
   it('AC-17: only the workflow is editable', () => {
     const editable = bundle().filter((f) => f.editable).map((f) => f.path);
     // Expected: the workflow alone.
-    expect(editable).toEqual(['.github/workflows/devdigest-review.yml']);
+    expect(editable).toEqual(['.github/workflows/devdigest-security-reviewer.yml']);
   });
 
   it('writes a manifest the runner accepts, with skill slugs and the exported gate', () => {
@@ -87,10 +87,10 @@ describe('buildBundle', () => {
     expect(files.at(-1)?.contents).toBe('name: mine\n');
   });
 
-  it('AC-40: a stored manifest path wins over the agent name', () => {
-    const files = bundle({ manifestPath: '.devdigest/agents/first-name.yaml' });
+  it('AC-40: the stored slug wins over the agent name', () => {
+    const files = bundle({ slug: 'first-name' });
     // Expected: a rename does not move the manifest.
-    expect(files[0]!.path).toBe('.devdigest/agents/first-name.yaml');
+    expect(files[0]!.path).toBe('.devdigest/first-name/agents/first-name.yaml');
   });
 });
 
@@ -105,6 +105,30 @@ describe('slugs', () => {
   it('skillSlugs makes repeated names unique', () => {
     // Expected: a numeric suffix from the second use on.
     expect(skillSlugs([{ name: 'A b' }, { name: 'a-b' }, { name: 'A B' }])).toEqual(['a-b', 'a-b-2', 'a-b-3']);
+  });
+});
+
+describe('allocateSlug and agentPaths', () => {
+  it('AC-88: adds -2, -3 while the slug is taken, and never returns "runner"', () => {
+    // Expected: a free name keeps its slug; "Bot" and "Bot!" collide.
+    expect(allocateSlug('Bot', [])).toBe('bot');
+    expect(allocateSlug('Bot!', ['bot'])).toBe('bot-2');
+    expect(allocateSlug('Bot', ['bot', 'bot-2'])).toBe('bot-3');
+    // Expected: the shared runner folder is reserved.
+    expect(allocateSlug('Runner', [])).toBe('runner-2');
+  });
+
+  it('agentPaths puts everything of one agent under its slug', () => {
+    // Expected: folder, manifest, skills, memory, workflow and branch derive from the slug.
+    expect(agentPaths('bot')).toEqual({
+      dir: '.devdigest/bot',
+      manifest: '.devdigest/bot/agents/bot.yaml',
+      skillsDir: '.devdigest/bot/skills',
+      memory: '.devdigest/bot/memory.jsonl',
+      workflowFile: 'devdigest-bot.yml',
+      workflowPath: '.github/workflows/devdigest-bot.yml',
+      branch: 'devdigest/ci-bot',
+    });
   });
 });
 

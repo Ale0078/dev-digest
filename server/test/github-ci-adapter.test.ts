@@ -75,7 +75,7 @@ describe('OctokitGitHubClient (injected fetch)', () => {
       },
     }));
     // act
-    const runs = await client.listWorkflowRuns(REPO, 'devdigest-review.yml', { perPage: 100 });
+    const runs = await client.listWorkflowRuns(REPO, 'devdigest-agent-a.yml', { perPage: 100 });
     // Expected: one run with attempt 2, PR 5, and the request used per_page=100 on the workflow file.
     expect(runs).toEqual([
       {
@@ -90,7 +90,7 @@ describe('OctokitGitHubClient (injected fetch)', () => {
         pr_number: 5,
       },
     ]);
-    expect(calls[0]!.url).toContain('/actions/workflows/devdigest-review.yml/runs');
+    expect(calls[0]!.url).toContain('/actions/workflows/devdigest-agent-a.yml/runs');
     expect(calls[0]!.url).toContain('per_page=100');
   });
 
@@ -158,7 +158,7 @@ describe('OctokitGitHubClient (injected fetch)', () => {
   it('commitFiles with resetToBase builds on the base head and force-moves the branch (AC-38)', async () => {
     // arrange
     const { client, calls } = makeClient((c) => {
-      if (c.url.endsWith('/git/ref/heads/devdigest/ci')) return { json: { object: { sha: 'STALE' } } };
+      if (c.url.endsWith('/git/ref/heads/devdigest/ci-agent-a')) return { json: { object: { sha: 'STALE' } } };
       if (c.url.endsWith('/git/ref/heads/main')) return { json: { object: { sha: 'BASE' } } };
       if (c.url.includes('/git/commits/BASE')) return { json: { tree: { sha: 'BASETREE' } } };
       if (c.url.endsWith('/git/trees')) return { json: { sha: 'NEWTREE' } };
@@ -167,7 +167,7 @@ describe('OctokitGitHubClient (injected fetch)', () => {
     });
     // act
     await client.commitFiles(REPO, {
-      branch: 'devdigest/ci',
+      branch: 'devdigest/ci-agent-a',
       base: 'main',
       message: 'm',
       files: [{ path: 'a.txt', contents: 'x' }],
@@ -178,14 +178,14 @@ describe('OctokitGitHubClient (injected fetch)', () => {
     expect((commit.body as { parents: string[] }).parents).toEqual(['BASE']);
     // Expected: the existing branch is force-updated, not re-created.
     const upd = calls.find((c) => c.method === 'PATCH')!;
-    expect(upd.url).toContain('/git/refs/heads/devdigest/ci');
+    expect(upd.url).toContain('/git/refs/heads/devdigest/ci-agent-a');
     expect((upd.body as { force: boolean }).force).toBe(true);
   });
 
   it('commitFiles puts deletePaths into the tree as entries with sha null', async () => {
     // arrange
     const { client, calls } = makeClient((c) => {
-      if (c.url.endsWith('/git/ref/heads/devdigest/ci')) return { json: { object: { sha: 'HEAD1' } } };
+      if (c.url.endsWith('/git/ref/heads/devdigest/ci-agent-a')) return { json: { object: { sha: 'HEAD1' } } };
       if (c.url.includes('/git/commits/HEAD1')) return { json: { tree: { sha: 'T' } } };
       if (c.url.endsWith('/git/trees')) return { json: { sha: 'NEWTREE' } };
       if (c.url.endsWith('/git/commits')) return { json: { sha: 'NEWCOMMIT' } };
@@ -193,7 +193,7 @@ describe('OctokitGitHubClient (injected fetch)', () => {
     });
     // act
     await client.commitFiles(REPO, {
-      branch: 'devdigest/ci',
+      branch: 'devdigest/ci-agent-a',
       base: 'main',
       message: 'm',
       files: [{ path: 'a.txt', contents: 'x' }],
@@ -210,28 +210,28 @@ describe('OctokitGitHubClient (injected fetch)', () => {
     // arrange
     const ok = makeClient(() => ({
       json: [
-        { type: 'file', path: '.devdigest/agents/a.yaml' },
-        { type: 'dir', path: '.devdigest/agents/sub' },
+        { type: 'file', path: '.devdigest/agent-a/agents/a.yaml' },
+        { type: 'dir', path: '.devdigest/agent-a/agents/sub' },
       ],
     }));
     // Expected: only files are listed.
-    expect(await ok.client.listPaths(REPO, 'main', '.devdigest/agents')).toEqual(['.devdigest/agents/a.yaml']);
+    expect(await ok.client.listPaths(REPO, 'main', '.devdigest/agent-a/agents')).toEqual(['.devdigest/agent-a/agents/a.yaml']);
     const missing = makeClient(() => ({ status: 404, json: { message: 'Not Found' } }));
     // Expected: a missing directory is empty, not an error.
-    expect(await missing.client.listPaths(REPO, 'main', '.devdigest/agents')).toEqual([]);
+    expect(await missing.client.listPaths(REPO, 'main', '.devdigest/agent-a/agents')).toEqual([]);
   });
 
   it('commitFiles without resetToBase fast-forwards from the existing branch head', async () => {
     // arrange
     const { client, calls } = makeClient((c) => {
-      if (c.url.endsWith('/git/ref/heads/devdigest/ci')) return { json: { object: { sha: 'HEAD1' } } };
+      if (c.url.endsWith('/git/ref/heads/devdigest/ci-agent-a')) return { json: { object: { sha: 'HEAD1' } } };
       if (c.url.includes('/git/commits/HEAD1')) return { json: { tree: { sha: 'T' } } };
       if (c.url.endsWith('/git/trees')) return { json: { sha: 'NEWTREE' } };
       if (c.url.endsWith('/git/commits')) return { json: { sha: 'NEWCOMMIT' } };
       return { json: {} };
     });
     // act
-    await client.commitFiles(REPO, { branch: 'devdigest/ci', base: 'main', message: 'm', files: [] });
+    await client.commitFiles(REPO, { branch: 'devdigest/ci-agent-a', base: 'main', message: 'm', files: [] });
     // Expected: the parent is the existing branch head.
     const commit = calls.find((c) => c.method === 'POST' && c.url.endsWith('/git/commits'))!;
     expect((commit.body as { parents: string[] }).parents).toEqual(['HEAD1']);

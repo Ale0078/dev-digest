@@ -1,18 +1,17 @@
 /** Export-to-CI constants (SPEC-04). */
 
-/** The branch every export commits to. */
-export const CI_BRANCH = 'devdigest/ci';
+/** Each agent exports to its own branch `devdigest/ci-<slug>` (D27). */
+export const CI_BRANCH_PREFIX = 'devdigest/ci-';
+
+/** Slugs an agent can never take: `.devdigest/runner/` holds the shared runner (AC-88). */
+export const RESERVED_SLUGS: readonly string[] = ['runner'];
 
 export const PR_TITLE = 'Add DevDigest CI review';
 export const COMMIT_MESSAGE = 'Add DevDigest CI review';
 
 /** Bundle file paths (relative to the repository root). */
 export const DEVDIGEST_DIR = '.devdigest';
-export const MANIFEST_DIR = `${DEVDIGEST_DIR}/agents`;
-export const WORKFLOW_FILE = 'devdigest-review.yml';
-export const WORKFLOW_PATH = `.github/workflows/${WORKFLOW_FILE}`;
 export const RUNNER_PATH = `${DEVDIGEST_DIR}/runner/index.js`;
-export const MEMORY_PATH = `${DEVDIGEST_DIR}/memory.jsonl`;
 
 /** The runner script the workflow runs, and the artifact it uploads. */
 export const RUNNER_COMMAND = `node ${RUNNER_PATH}`;

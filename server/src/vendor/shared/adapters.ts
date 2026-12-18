@@ -132,7 +132,7 @@ export interface CommitFile {
 }
 
 export interface CommitFilesPayload {
-  /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
+  /** Branch to create-or-update with the commit (e.g. "devdigest/ci-<slug>"). */
   branch: string;
   /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
   base: string;

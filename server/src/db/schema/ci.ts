@@ -23,6 +23,8 @@ export const ciInstallations = pgTable(
       .notNull()
       .references(() => repos.id, { onDelete: 'cascade' }),
     repo: text('repo').notNull(),
+    /** Fixed at the first export; names the agent's folder, branch and workflow file. */
+    slug: text('slug').notNull(),
     targetType: text('target_type', { enum: ['gha', 'circle', 'jenkins', 'cli'] }).notNull(),
     installedAt: timestamp('installed_at', { withTimezone: true }).defaultNow().notNull(),
     prUrl: text('pr_url'),
@@ -36,7 +38,8 @@ export const ciInstallations = pgTable(
     lastError: jsonb('last_error'),
   },
   (t) => ({
-    repoUq: uniqueIndex('ci_installations_repo_uq').on(t.repoId),
+    agentRepoUq: uniqueIndex('ci_installations_agent_repo_uq').on(t.agentId, t.repoId),
+    repoSlugUq: uniqueIndex('ci_installations_repo_slug_uq').on(t.repoId, t.slug),
     agentIdx: index('ci_installations_agent_idx').on(t.agentId),
   }),
 );

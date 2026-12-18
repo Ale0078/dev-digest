@@ -8,6 +8,7 @@ import type {
 } from '@devdigest/shared';
 import { AppError, ConfigError, GitHubTokenMissingError, NotFoundError } from '../../platform/errors.js';
 import { parseResultArtifact } from './artifact.js';
+import { agentPaths } from './bundle.js';
 import {
   AGENT_RUNS_PAGE_SIZE,
   ARTIFACT_MAX_BYTES,
@@ -16,7 +17,6 @@ import {
   MSG,
   RUN_ERROR,
   SYNC_SAFETY_MARGIN_MS,
-  WORKFLOW_FILE,
   WORKFLOW_RUNS_PER_PAGE,
 } from './constants.js';
 import type { CiAgentsPort, CiRunUpsert, CiStore, StoredInstallation, SyncError } from './types.js';
@@ -96,7 +96,7 @@ export class CiSyncService {
     inst: StoredInstallation,
   ): Promise<void> {
     const ref = repoRef(inst.repo);
-    const listed = await github.listWorkflowRuns(ref, WORKFLOW_FILE, { perPage: WORKFLOW_RUNS_PER_PAGE });
+    const listed = await github.listWorkflowRuns(ref, agentPaths(inst.slug).workflowFile, { perPage: WORKFLOW_RUNS_PER_PAGE });
     const stored = await this.deps.store.runStatuses(inst.id, listed.map((r) => r.id));
     const since = inst.lastSyncedAt ? inst.lastSyncedAt.getTime() - SYNC_SAFETY_MARGIN_MS : null;
 

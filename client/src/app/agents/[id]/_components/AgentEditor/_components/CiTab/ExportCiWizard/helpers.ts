@@ -15,15 +15,20 @@ export function previewText(contents: string): { text: string; rest: number } {
   return { text: contents.slice(0, PREVIEW_CHAR_LIMIT), rest: contents.length - PREVIEW_CHAR_LIMIT };
 }
 
-/** The installation of another agent in `repo`, if any (AC-7). */
-export function takenBy(
+/** Names of the other agents installed in `repo`; a deleted agent is null (AC-83). Information only. */
+export function otherAgentNames(
   repo: string,
-  taken: readonly { repo: string; agent_name: string | null }[],
-): { agent_name: string | null } | null {
-  return taken.find((x) => x.repo === repo) ?? null;
+  others: readonly { repo: string; agent_name: string | null }[],
+): (string | null)[] {
+  return others.filter((x) => x.repo === repo).map((x) => x.agent_name);
 }
 
-/** Target-step validity: OpenRouter agent, a repository picked, and it is not taken (AC-5, AC-7). */
-export function canContinueTarget(agent: Pick<Agent, "provider">, repo: string, isTaken: boolean): boolean {
-  return agent.provider === OPENROUTER && repo !== "" && !isTaken;
+/** Whether exporting to `repo` updates this agent's installation or installs it for the first time (AC-7). */
+export function repoAction(repo: string, installedRepos: readonly string[]): "update" | "install" {
+  return installedRepos.includes(repo) ? "update" : "install";
+}
+
+/** Target-step validity: OpenRouter agent and a repository picked (AC-5). */
+export function canContinueTarget(agent: Pick<Agent, "provider">, repo: string): boolean {
+  return agent.provider === OPENROUTER && repo !== "";
 }

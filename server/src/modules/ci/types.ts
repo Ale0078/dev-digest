@@ -57,7 +57,7 @@ export interface StoredInstallation {
   repoId: string;
   repo: string;
   ciFailOn: CiFailOn;
-  manifestPath: string;
+  slug: string;
   prUrl: string | null;
   exportedSkills: ExportedSkill[];
   lastSyncedAt: Date | null;
@@ -71,7 +71,8 @@ export interface InstallationUpsert {
   ciFailOn: CiFailOn;
   triggers: CiTrigger[];
   postAs: CiPostAs;
-  manifestPath: string;
+  /** Fixed at the first export; stored with the per-agent manifest path. */
+  slug: string;
   exportedSkills: ExportedSkill[];
   installedAt: Date;
 }
@@ -108,8 +109,10 @@ export interface SyncError {
 
 export interface CiStore {
   findRepo(workspaceId: string, fullName: string): Promise<CiRepo | null>;
-  findInstallationByRepo(repoId: string): Promise<StoredInstallation | null>;
-  /** Insert or update the installation of `repoId`; throws `CiRepoTakenError` when another agent owns it. */
+  findInstallation(agentId: string, repoId: string): Promise<StoredInstallation | null>;
+  /** Slugs of every agent installed in `repoId`. */
+  repoSlugs(repoId: string): Promise<string[]>;
+  /** Insert or update the installation of `(agentId, repoId)`; the slug is never changed on update. */
   upsertInstallation(input: InstallationUpsert): Promise<CiInstallation>;
   listInstallations(workspaceId: string): Promise<StoredInstallation[]>;
   /** Stored status per `${runId}:${attempt}` for the given workflow run ids. */

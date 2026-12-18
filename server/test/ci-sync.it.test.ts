@@ -55,6 +55,8 @@ d('SPEC-04 CI Refresh (Testcontainers pg, GitHub fake)', () => {
     await db().delete(t.agentRuns).where(eq(t.agentRuns.source, 'ci'));
     await db().update(t.ciInstallations).set({ lastSyncedAt: null, lastError: null });
     gh.runs.clear();
+    gh.workflowRuns.clear();
+    gh.listedWorkflows = [];
     gh.artifacts.clear();
     gh.downloads.clear();
     gh.calls = [];
@@ -155,6 +157,31 @@ d('SPEC-04 CI Refresh (Testcontainers pg, GitHub fake)', () => {
     expect(overview.installations[0]!.latest_run?.github_run_id).toBe(103);
     expect(overview.taken_repos).toEqual([{ repo: REPO_B, agent_name: 'Agent B' }]);
     expect(overview.runs.items).toHaveLength(3);
+  });
+
+  it('AC-62: two agents in one repository each read their own workflow file', async () => {
+    const [c] = await db()
+      .insert(t.agents)
+      .values({ workspaceId, name: 'Agent C', provider: 'openrouter', model: 'm/x', systemPrompt: 'p', ciFailOn: 'warning' })
+      .returning();
+    try {
+      await install(c!.id, REPO_A);
+      for (const id of [701, 702]) gh.addCompletedRun(REPO_A, { id, updated_at: FUTURE }, result(), 'devdigest-agent-a.yml');
+      gh.addCompletedRun(REPO_A, { id: 703, updated_at: FUTURE }, result(), 'devdigest-agent-c.yml');
+      const out = await refreshOk();
+      // Expected: all three installations synced without error.
+      expect(out.installations.map((i) => i.last_error)).toEqual([null, null, null]);
+      // Expected: each agent's workflow file was listed.
+      expect(gh.listedWorkflows).toEqual(expect.arrayContaining(['devdigest-agent-a.yml', 'devdigest-agent-c.yml']));
+      const rows = await ciRuns();
+      // Expected: two runs for agent A, one for agent C.
+      expect(rows.filter((r) => r.agentId === agentA).map((r) => r.githubRunId)).toEqual([701, 702]);
+      expect(rows.filter((r) => r.agentId === c!.id).map((r) => r.githubRunId)).toEqual([703]);
+    } finally {
+      await db().delete(t.agentRuns).where(eq(t.agentRuns.agentId, c!.id));
+      await db().delete(t.ciInstallations).where(eq(t.ciInstallations.agentId, c!.id));
+      await db().delete(t.agents).where(eq(t.agents.id, c!.id));
+    }
   });
 
   it('AC-64: the verdict comes from the counts and the exported gate (warning gate)', async () => {
