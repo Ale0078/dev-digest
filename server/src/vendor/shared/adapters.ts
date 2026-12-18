@@ -132,12 +132,40 @@ export interface CommitFile {
 }
 
 export interface CommitFilesPayload {
-  /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
+  /** Branch to create-or-update with the commit (e.g. "devdigest/ci-<slug>"). */
   branch: string;
   /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
   base: string;
   message: string;
   files: CommitFile[];
+  /**
+   * When true and `branch` already exists, build the commit on `base` and
+   * force-move the branch (discarding a stale branch with no open PR).
+   */
+  resetToBase?: boolean;
+  /** Paths removed from the commit's tree (tree entry with `sha: null`). */
+  deletePaths?: string[];
+}
+
+/** A GitHub Actions workflow run (the fields the CI sync reads). */
+export interface WorkflowRunMeta {
+  id: number;
+  run_attempt: number;
+  status: string;
+  conclusion: string | null;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  run_started_at: string | null;
+  pr_number: number | null;
+}
+
+/** An artifact attached to a workflow run. */
+export interface RunArtifactMeta {
+  id: number;
+  name: string;
+  expired: boolean;
+  size_in_bytes: number;
 }
 
 /** A merged-or-open PR that touched some of the queried paths (default branch history). */
@@ -187,6 +215,19 @@ export interface GitHubClient {
   ): Promise<PullTouchingFiles[]>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+  /** The repository's default branch name (read from GitHub, not the local copy). */
+  getDefaultBranch(repo: RepoRef): Promise<string>;
+  /** File paths directly under `dir` on `ref` (non-recursive); empty when `dir` does not exist. */
+  listPaths(repo: RepoRef, ref: string, dir: string): Promise<string[]>;
+  /** Newest workflow runs of `workflowFile` (one page of `perPage`). */
+  listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: { perPage: number },
+  ): Promise<WorkflowRunMeta[]>;
+  listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifactMeta[]>;
+  /** Artifact zip bytes; `null` when it is gone (404/410). */
+  downloadArtifact(repo: RepoRef, artifactId: number): Promise<Uint8Array | null>;
 }
 
 // ---------- Git (simple-git, heavy) ----------

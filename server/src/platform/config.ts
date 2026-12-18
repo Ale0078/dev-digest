@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ConfigError } from './errors.js';
 import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Central, zod-validated environment config. Loaded once at startup.
@@ -55,6 +56,8 @@ const EnvSchema = z.object({
   // Project Context (M5): `;`-separated glob patterns (repo-relative) that select the
   // Markdown documents agents may attach. `;` because the default pattern holds commas.
   PROJECT_CONTEXT_ROOTS: z.string().default(DEFAULT_CONTEXT_ROOTS),
+  // Export to CI: the built agent-runner script. Default: <repo>/agent-runner/dist/index.js.
+  DEVDIGEST_RUNNER_BUNDLE: z.string().optional(),
   API_PORT: z.coerce.number().int().default(3001),
   // S2 (security hardening) — the API has no authentication, so it
   // binds to loopback by default. Binding anything wider (e.g. 0.0.0.0 inside
@@ -108,7 +111,14 @@ export type AppConfig = {
   intentLinkFetch: boolean;
   /** Glob patterns (repo-relative) selecting attachable project-context documents. */
   contextSearchRoots: string[];
+  /** Absolute path of the built agent-runner bundle that Export to CI commits into a repo. */
+  runnerBundlePath: string;
 };
+
+/** `agent-runner/dist/index.js` next to `server/` (also right from `server/dist/platform`). */
+const DEFAULT_RUNNER_BUNDLE = fileURLToPath(
+  new URL('../../../agent-runner/dist/index.js', import.meta.url),
+);
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.parse(env);
@@ -139,5 +149,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
     intentLinkFetch: parsed.INTENT_LINK_FETCH !== 'false',
     contextSearchRoots: parseSearchRoots(parsed.PROJECT_CONTEXT_ROOTS),
+    runnerBundlePath: parsed.DEVDIGEST_RUNNER_BUNDLE
+      ? resolve(process.cwd(), parsed.DEVDIGEST_RUNNER_BUNDLE)
+      : DEFAULT_RUNNER_BUNDLE,
   };
 }

@@ -1,0 +1,37 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  wrap: { display: "flex", flexDirection: "column", gap: 18, maxWidth: 1040 } satisfies CSSProperties,
+  header: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" } satisfies CSSProperties,
+  h2: { fontSize: 18, fontWeight: 700, margin: 0 } satisfies CSSProperties,
+  spacer: { flex: 1 } satisfies CSSProperties,
+  muted: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
+  list: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
+  addRepo: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    padding: "14px 16px",
+    border: "1px dashed var(--border-strong)",
+    borderRadius: 8,
+    background: "transparent",
+    color: "var(--text-secondary)",
+    fontSize: 13.5,
+    cursor: "pointer",
+  } satisfies CSSProperties,
+  historyHead: { display: "flex", alignItems: "center", gap: 12 } satisfies CSSProperties,
+  h3: { fontSize: 15, fontWeight: 700, margin: 0 } satisfies CSSProperties,
+  empty: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 12,
+    padding: "18px 20px",
+    border: "1px dashed var(--border-strong)",
+    borderRadius: 8,
+    fontSize: 13.5,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  forkNote: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
+} as const;
