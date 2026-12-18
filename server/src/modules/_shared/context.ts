@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import type { Container } from '../../platform/container.js';
+import { ConfigError } from '../../platform/errors.js';
 
 export interface RequestContext {
   workspaceId: string;
@@ -19,5 +20,9 @@ export async function getContext(
     container.auth.currentUser(req),
     container.auth.currentWorkspace(req),
   ]);
+  // Fail loudly rather than scope queries by an empty workspace/user id.
+  if (!workspace?.id || !user?.id) {
+    throw new ConfigError('Auth provider returned no workspace or user for this request');
+  }
   return { workspaceId: workspace.id, userId: user.id };
 }
