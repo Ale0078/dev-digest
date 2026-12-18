@@ -285,7 +285,8 @@ d('SPEC-04 multi-agent review (Testcontainers pg)', () => {
       const runId = body.runs.find((r: { agent_id: string }) => r.agent_id === agent.id).run_id;
       // Expected: the run list has the lane with agent id and name
       const run = runs.find((r: { run_id: string }) => r.run_id === runId);
-      expect(run).toMatchObject({ agent_id: agent.id, agent_name: agent.name });
+      // Expected: ...and carries the group id, so the PR page can link its last multi-run without another request
+      expect(run).toMatchObject({ agent_id: agent.id, agent_name: agent.name, multi_agent_run_id: body.multi_run_id });
       // Expected: the review list has the lane's review tied to the same run id
       const review = reviews.find((r: { run_id: string }) => r.run_id === runId);
       expect(review).toMatchObject({ agent_id: agent.id, agent_name: agent.name });

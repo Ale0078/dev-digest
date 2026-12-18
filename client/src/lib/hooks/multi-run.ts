@@ -12,10 +12,13 @@ import type { AgentRunEstimate, MultiRunDetail, MultiRunSummary, ReviewRecord, R
 export const MULTI_RUN_POLL_MS = 3000;
 
 /** Mean duration/cost of each agent's last runs (one server query; no LLM calls). */
-export function useAgentRunEstimates() {
+/** `enabled: false` defers the fetch (e.g. until the PR-page picker opens): every PR-page
+ *  visit otherwise costs one more request against the API's per-IP rate limit. */
+export function useAgentRunEstimates({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["agent-run-estimates"],
     queryFn: () => api.get<AgentRunEstimate[]>("/agents/run-estimates"),
+    enabled,
   });
 }
 

@@ -24,7 +24,6 @@ import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context"
 import { diffFocusQuery, parseDiffFocus } from "./_components/DiffTab/helpers";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
-import { useMultiRuns } from "@/lib/hooks/multi-run";
 import { multiRunHref } from "@/lib/multi-run";
 import type { FindingRecord } from "@devdigest/shared";
 
@@ -49,9 +48,9 @@ export default function PRDetailPage() {
   const qc = useQueryClient();
   const { data: activeRuns } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
-  // SPEC-04: the list is newest first, so the first match is this PR's last multi-agent run.
-  const { data: multiRuns } = useMultiRuns(repoId);
-  const lastMultiRun = prId ? multiRuns?.find((m) => m.pr_id === prId) : undefined;
+  // SPEC-04: PR runs come newest first, so the first lane with a group id is the PR's last
+  // multi-agent run (derived from data already loaded — no extra request per PR visit).
+  const lastMultiRunId = prRuns?.find((r) => r.multi_agent_run_id)?.multi_agent_run_id ?? null;
   const deleteRun = useDeleteRun(prId);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
   const reviewRunning = liveRunIds.length > 0;
@@ -156,7 +155,7 @@ export default function PRDetailPage() {
         tab={tab}
         findingsCount={findingsCount}
         githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
-        lastMultiRunHref={lastMultiRun ? multiRunHref(lastMultiRun.id) : null}
+        lastMultiRunHref={lastMultiRunId ? multiRunHref(lastMultiRunId) : null}
         onSetTab={setTab}
         onRunStart={() => setTab("findings")}
         onRunsStarted={() => invalidateActiveRuns()}

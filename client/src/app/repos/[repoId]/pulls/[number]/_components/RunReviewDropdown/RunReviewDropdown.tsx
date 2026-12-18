@@ -48,11 +48,12 @@ export function RunReviewDropdown({
   const router = useRouter();
   const { repoId } = useParams<{ repoId?: string }>();
   const { data: agents } = useAgents();
-  const { data: estimates } = useAgentRunEstimates();
   const run = useRunReview();
   const rootRef = React.useRef<HTMLDivElement>(null);
 
   const [open, setOpen] = React.useState(false);
+  // Estimates are only shown inside the open picker — don't spend a request on every PR visit.
+  const { data: estimates } = useAgentRunEstimates({ enabled: open });
   // null = the user has not touched the selection → derived from the last launched set.
   const [selected, setSelected] = React.useState<string[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
