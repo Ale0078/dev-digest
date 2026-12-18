@@ -10,7 +10,8 @@ import type { Skill, SkillVersion } from "@devdigest/shared";
 import { useRestoreSkillVersion, useSkillVersions } from "../../../../../../../lib/hooks/skills";
 import { useToast } from "../../../../../../../lib/toast";
 import { ConfirmDialog } from "../../../../../_components/ConfirmDialog";
-import { formatVersionDate, hasChanges, lineDiff } from "./helpers";
+import { lineDiff } from "@/lib/line-diff";
+import { formatVersionDate, hasChanges } from "./helpers";
 import { DIFF_MARK } from "./constants";
 import { s } from "./styles";
 

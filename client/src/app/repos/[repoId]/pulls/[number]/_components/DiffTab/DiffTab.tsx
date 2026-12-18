@@ -10,6 +10,7 @@ import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
 import type { PrFile } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
+import { evalOwnerOf, type EvalOwner } from "../EvalCaseFromFindingDialog/helpers";
 import { buildViewGroups, resolveFocus, type DiffFocusParams } from "./helpers";
 
 interface DiffTabProps {
@@ -38,6 +39,11 @@ export function DiffTab({ prId, filesCount, files, canComment, repoFullName, hea
 
   const latest = React.useMemo(() => latestReviewPerAgent(reviews ?? []), [reviews]);
   const findings = React.useMemo(() => latest.flatMap((r) => r.findings), [latest]);
+  const ownerByFinding = React.useMemo(() => {
+    const m = new Map<string, EvalOwner | null>();
+    for (const r of latest) for (const f of r.findings) m.set(f.id, evalOwnerOf(r));
+    return m;
+  }, [latest]);
   const hasReview = reviews ? latest.length > 0 : undefined;
   const commentCount = comments?.length ?? 0;
   const annotationCount = commentCount + findings.length;
@@ -89,6 +95,7 @@ export function DiffTab({ prId, filesCount, files, canComment, repoFullName, hea
         defaultExpanded
         repoFullName={repoFullName}
         headSha={headSha}
+        evalOwner={ownerByFinding.get(f.id) ?? null}
         pending={action.isPending}
         onAction={(act) => prId && action.mutate({ findingId: f.id, action: act, prId })}
       />

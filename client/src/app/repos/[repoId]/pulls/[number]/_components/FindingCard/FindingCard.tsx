@@ -5,6 +5,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
   Icon,
@@ -20,6 +21,8 @@ import {
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
+import { EvalCaseFromFindingDialog } from "../EvalCaseFromFindingDialog";
+import { isDecided, type EvalOwner } from "../EvalCaseFromFindingDialog/helpers";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { s } from "./styles";
 
@@ -31,6 +34,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  evalOwner,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -39,9 +43,12 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Agent that owns a new eval case; null when the review has no resolvable agent. */
+  evalOwner?: EvalOwner | null;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
+  const [evalOpen, setEvalOpen] = React.useState(false);
   const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
   const fileHref =
     repoFullName && headSha
@@ -50,6 +57,7 @@ export function FindingCard({
   const accepted = !!f.accepted_at;
   const dismissed = !!f.dismissed_at;
   const muted = accepted || dismissed;
+  const evalHint = !evalOwner ? t("finding.evalNoAgent") : !isDecided(f) ? t("finding.evalNeedsDecision") : null;
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
@@ -112,8 +120,26 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {f.eval_case_id && evalOwner ? (
+              <Link
+                href={`/agents/${evalOwner.agentId}?tab=evals&case=${f.eval_case_id}`}
+                style={{ alignSelf: "center", fontSize: 12.5, color: "var(--accent)" }}
+              >
+                {t("finding.evalOpen")}
+              </Link>
+            ) : (
+              <>
+                <Button kind="ghost" size="sm" icon="FlaskConical" disabled={!!evalHint} onClick={() => setEvalOpen(true)}>
+                  {t("finding.evalAction")}
+                </Button>
+                {evalHint && <span style={{ alignSelf: "center", fontSize: 12, color: "var(--text-muted)" }}>{evalHint}</span>}
+              </>
+            )}
           </div>
         </div>
+      )}
+      {evalOpen && evalOwner && (
+        <EvalCaseFromFindingDialog f={f} owner={evalOwner} onClose={() => setEvalOpen(false)} />
       )}
     </div>
   );

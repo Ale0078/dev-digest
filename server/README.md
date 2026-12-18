@@ -77,6 +77,9 @@ flowchart TB
     conventions["conventions<br/>/repos/:id/conventions · /extract · /:cid · /skills"]
     projectContext["project-context<br/>/repos/:id/context · /context/file?path=<br/>/agents/:id/context · /skills/:id/context (GET/PUT)"]
   end
+  subgraph Eval["Eval pipeline (SPEC-03)"]
+    evalMod["eval<br/>/agents/:id/eval-cases · /findings/:id/eval-case · /eval-cases/:id (GET/PUT/DELETE) · /eval-cases/:id/confirm<br/>/agents/:id/eval-runs (POST starts, GET history + trend) · /eval-runs/:id · /eval/dashboard"]
+  end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
   end
@@ -135,6 +138,18 @@ What the reviewer actually sends to the model is assembled in
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.
+
+## Eval pipeline (SPEC-03)
+
+`modules/eval/` turns accepted/dismissed findings (or a pasted diff) into curated
+`must_find` / `must_not_flag` cases owned by an agent. `POST /agents/:id/eval-runs`
+snapshots the agent's confirmed cases and its configuration, then scores them in the
+background, case by case, with **no LLM judge**: a finding matches an expectation when
+it names the same file and its line range overlaps (`scoring.ts`, pure). The run calls
+`reviewPullRequest` directly, with the case diff and PR text only (no repo-intel
+context), and writes only `eval_runs` / `eval_run_results` (never `agent_runs`,
+`reviews` or `findings`). Runs left `running` are marked `failed` on boot.
+`pnpm verify:l06` proves the scoring and snapshot rules without a model or a key.
 
 ## Testing
 

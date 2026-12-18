@@ -41,6 +41,13 @@ const PROJECT_CONTEXT_RULE =
   'each in an <untrusted source="<path>"> block. When a finding relies on one of them, cite the ' +
   'document path in its rationale.';
 
+// Trusted instruction added to the SYSTEM message only when the diff is rendered with a line-number gutter
+// (`PromptParts.numberedDiff`, set by `reviewPullRequest`). Never built from untrusted input.
+const DIFF_LINE_NUMBERS_RULE =
+  'DIFF LINE NUMBERS — in the diff, every line that exists in the new file starts with its new-file ' +
+  'line number, followed by the original diff line. Use exactly these numbers for start_line/end_line; ' +
+  'never count lines from the @@ header yourself. Removed lines have no number and cannot be cited.';
+
 /** Notice appended inside the block of a document cut to its token limit. */
 const TRUNCATION_NOTICE = '[Document truncated: only the first part is shown.]';
 
@@ -105,6 +112,11 @@ export interface PromptParts {
   intent?: string;
   /** The unified diff / user task (untrusted content). */
   diff: string;
+  /**
+   * True when `diff` carries a new-side line-number gutter: adds `DIFF_LINE_NUMBERS_RULE` to the system
+   * message. Undefined / false → prompt identical to before.
+   */
+  numberedDiff?: boolean;
   /** Optional task framing line, e.g. "Review PR #482 '…'". */
   task?: string;
 }
@@ -141,6 +153,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   const rules = [
     ...(intentBlock ? [SCOPE_RULES] : []),
     ...(hasSpecs ? [PROJECT_CONTEXT_RULE] : []),
+    ...(parts.numberedDiff ? [DIFF_LINE_NUMBERS_RULE] : []),
   ];
   const guard = [...rules, INJECTION_GUARD].join('\n\n');
   const systemMessage = skillsBlock

@@ -33,6 +33,8 @@ receives exactly two messages:
 
 <SCOPE_RULES>       // only when a PR intent is injected (M3): tag each finding in_scope / out_of_scope
 
+<DIFF_LINE_NUMBERS_RULE>  // every review run: cite the gutter's new-side line numbers (see "Line-numbered diff")
+
 <INJECTION_GUARD>   // appended verbatim to EVERY agent, every run
 ```
 
@@ -56,8 +58,20 @@ delimiter-wrapped (`assemblePrompt` in `prompt.ts`):
 ## Repo skeleton         (untrusted, repo-derived)
 ## Project context       (untrusted spec chunks)
 ## Callers of changed symbols  (untrusted, repo-derived)
-## Diff to review        (untrusted)
+## Diff to review        (untrusted; each added/context line has a new-side line-number gutter)
 ```
+
+### Line-numbered diff
+
+`reviewPullRequest` renders the diff with `renderNumberedDiff` (`reviewer-core/src/review/numbered-diff.ts`)
+before it reaches the prompt, in single-pass and in every map-reduce chunk, and sets
+`PromptParts.numberedDiff` so the trusted `DIFF_LINE_NUMBERS_RULE` joins the system message. Each added and
+context line starts with its new-side line number, right-aligned to a per-file width, then the original diff
+line; removed lines get a blank gutter and `diff --git` / `---` / `+++` / `@@` lines stay unchanged. The stored
+diff, grounding and scoring still use the raw diff. The run trace (`assembly.user`) shows the numbered text.
+
+Note (2026-12-12): eval runs from before and after this change are not directly comparable, because the
+engine input changed and the eval config snapshot does not record it.
 
 ### PR intent and the scope filter (M3)
 
@@ -138,8 +152,8 @@ numbers and gates from what the model returns:
   −35, WARNING −12, SUGGESTION −3. So the number on screen always matches the
   findings list. The model's self-reported score is ignored.
 - **Findings are citation-grounded**: a finding whose line range doesn't intersect a
-  real diff hunk is dropped (`grounding.ts`). Cite real `file:line` from the diff or
-  the finding disappears.
+  real diff hunk is dropped (`grounding.ts`). Cite real `file:line` from the diff (use the
+  gutter's line number) or the finding disappears.
 - **`verdict` is currently passed through from the model** (`run.ts:208`). That is
   why a wrong verdict reaches the UI unchanged — and why the verdict convention
   above is load-bearing until/unless the verdict is also derived deterministically.

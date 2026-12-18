@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { Toggle, EmptyState } from "@devdigest/ui";
 import type { FindingRecord, Severity } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
+import type { EvalOwner } from "../EvalCaseFromFindingDialog/helpers";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
 import { COUNTED_SEVERITIES, KEY_TO_ACTION } from "./constants";
 import { severityCounts, visibleFindings } from "./helpers";
@@ -17,11 +18,13 @@ export function FindingsPanel({
   prId,
   repoFullName,
   headSha,
+  evalOwner,
 }: {
   findings: FindingRecord[];
   prId: string;
   repoFullName?: string | null;
   headSha?: string | null;
+  evalOwner?: EvalOwner | null;
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
@@ -91,6 +94,7 @@ export function FindingsPanel({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={headSha}
+              evalOwner={evalOwner}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))

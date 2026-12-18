@@ -135,4 +135,52 @@ describe('reviewPullRequest (engine)', () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s === 'sess-abc')).toBe(true);
   });
+
+  it('single-pass: the model sees the numbered diff inside <untrusted>, grounding is unchanged', async () => {
+    const llm = new MockLLMProvider('openai', { structured: fixture });
+    const diff = await new MockGitClient().diff();
+    const outcome = await reviewPullRequest({ systemPrompt: 's', model: 'gpt-4.1', diff, llm });
+    const req = llm.calls[0]!.req as { messages: { content: string }[] };
+    const system = req.messages[0]!.content;
+    const user = req.messages[1]!.content;
+    const afterTag = user.slice(user.indexOf('<untrusted source="diff">'));
+    // Expected: the rule is in the system message.
+    expect(system).toContain('DIFF LINE NUMBERS');
+    // Expected: the added line carries its new-side number 11 inside the untrusted diff block.
+    expect(afterTag).toContain('11 +  stripeKey: "sk_live_xxx",');
+    // Expected: the context line carries number 10.
+    expect(afterTag).toContain('10    port: 3000,');
+    // Expected: the trace holds exactly the user message that was sent.
+    expect(outcome.assembly.user).toBe(user);
+    // Expected: grounding still runs on the unnumbered diff, so the line-11 finding is kept.
+    expect(outcome.grounding).toBe('1/2 passed');
+  });
+
+  it('map-reduce: each chunk carries only its own file, numbered; the trace holds both', async () => {
+    const raw =
+      'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,1 +1,2 @@\n keep\n+alpha\n' +
+      'diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -5,1 +5,2 @@\n keep\n+beta';
+    const llm = new MockLLMProvider('openai', { structured: fixture });
+    const diff = await new MockGitClient({ diff: raw }).diff();
+    const outcome = await reviewPullRequest({
+      systemPrompt: 's',
+      model: 'gpt-4.1',
+      diff,
+      llm,
+      strategy: 'map-reduce',
+    });
+    const users = llm.calls.map((c) => (c.req as { messages: { content: string }[] }).messages[1]!.content);
+    // Expected: one structured call per file.
+    expect(users).toHaveLength(2);
+    // Expected: the first call has only a.ts, with its gutter numbers.
+    expect(users[0]).toContain('diff --git a/src/a.ts');
+    expect(users[0]).toContain('2 +alpha');
+    expect(users[0]).not.toContain('src/b.ts');
+    // Expected: the second call has only b.ts, numbered from its own hunk start.
+    expect(users[1]).toContain('6 +beta');
+    expect(users[1]).not.toContain('src/a.ts');
+    // Expected: the whole-diff trace assembly is numbered for both files.
+    expect(outcome.assembly.user).toContain('2 +alpha');
+    expect(outcome.assembly.user).toContain('6 +beta');
+  });
 });
