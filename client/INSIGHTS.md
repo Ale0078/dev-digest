@@ -25,6 +25,9 @@ Supersedes: 2026-11-21 · `position: absolute` popovers get clipped in the PR ta
 ## Codebase Patterns
 <!-- Conventions and architectural decisions the code alone does not make obvious. -->
 
+### 2026-12-18 · `@devdigest/ui` Modal has no Escape key or focus handling; the Export-to-CI wizard adds both itself
+**What:** `Modal` only closes on a backdrop click or its X button. `ExportCiWizard` adds a `document` `keydown` listener for Escape (it closes only the discard-confirm dialog first when that is open), and moves focus into the dialog body on mount (`tabIndex={-1}` ref). The opener (`CiTab`) stores `e.currentTarget` in a ref on click and calls `.focus()` on it in its close handler, so no effect chain is needed. Tests fire `fireEvent.keyDown(document, { key: "Escape" })` and assert `toHaveFocus()`. **Why it matters:** Any new dialog needs the same three pieces for keyboard users (NFR-7 of SPEC-04); the kit gives none. **Where:** `client/src/app/agents/[id]/_components/AgentEditor/_components/CiTab/ExportCiWizard/ExportCiWizard.tsx`, `CiTab/CiTab.tsx`
+
 ### 2026-12-05 · Shared `formatTokens`/`formatCost` don't match the design mockups' format
 **What:** `formatTokens(8200, 1300)` prints `8k→1.3k` (input rounded to whole k, lowercase), and `formatCost(0.014)` prints `$0.0140` (4 decimals under $1). The SPEC-02 mockups and AC-70 expect `8.2K→1.3K` and `$0.014`. The SPEC-02 plan resolves it with brief-local formatters in `PrBrief/helpers.ts` and leaves the shared ones alone (the run drawer and trace depend on them). **Why it matters:** A spec Verify line copied from a mockup fails against the shared formatters. Check `src/lib/format.ts` before writing a number-format AC or test. **Where:** `client/src/lib/format.ts` (`formatTokens`, `formatCost`)
 

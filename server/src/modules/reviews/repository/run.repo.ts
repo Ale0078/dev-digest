@@ -106,7 +106,8 @@ export async function reapStaleRunningRuns(db: Db): Promise<number> {
   const rows = await db
     .update(t.agentRuns)
     .set({ status: 'failed' })
-    .where(eq(t.agentRuns.status, 'running'))
+    // Only local runs die with the process; a `running` CI run is a GitHub run the next Refresh settles.
+    .where(and(eq(t.agentRuns.status, 'running'), eq(t.agentRuns.source, 'local')))
     .returning({ id: t.agentRuns.id });
   return rows.length;
 }
