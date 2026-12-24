@@ -1,5 +1,5 @@
 {
-  "id": "d05ee672-d76b-4914-8c7b-70c3292b24bc",
+  "id": "c5092987-45a9-472c-a28f-84b7b44e6f18",
   "prevId": "fa992707-85cf-45f7-bd0d-80df63a1a73c",
   "version": "7",
   "dialect": "postgresql",
@@ -2895,6 +2895,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "repo_id": {
+          "name": "repo_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "repo": {
           "name": "repo",
           "type": "text",
@@ -2913,9 +2919,93 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "pr_url": {
+          "name": "pr_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ci_fail_on": {
+          "name": "ci_fail_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'critical'"
+        },
+        "triggers": {
+          "name": "triggers",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[\"opened\",\"synchronize\"]'::jsonb"
+        },
+        "post_as": {
+          "name": "post_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'github_review'"
+        },
+        "manifest_path": {
+          "name": "manifest_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "exported_skills": {
+          "name": "exported_skills",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "last_synced_at": {
+          "name": "last_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ci_installations_repo_uq": {
+          "name": "ci_installations_repo_uq",
+          "columns": [
+            {
+              "expression": "repo_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ci_installations_agent_idx": {
+          "name": "ci_installations_agent_idx",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "ci_installations_agent_id_agents_id_fk": {
           "name": "ci_installations_agent_id_agents_id_fk",
@@ -2923,6 +3013,19 @@
           "tableTo": "agents",
           "columnsFrom": [
             "agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ci_installations_repo_id_repos_id_fk": {
+          "name": "ci_installations_repo_id_repos_id_fk",
+          "tableFrom": "ci_installations",
+          "tableTo": "repos",
+          "columnsFrom": [
+            "repo_id"
           ],
           "columnsTo": [
             "id"
@@ -3134,25 +3237,83 @@
           "primaryKey": false,
           "notNull": false
         },
-        "multi_agent_run_id": {
-          "name": "multi_agent_run_id",
+        "repo": {
+          "name": "repo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pr_number": {
+          "name": "pr_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "github_run_id": {
+          "name": "github_run_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "github_run_attempt": {
+          "name": "github_run_attempt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actions_url": {
+          "name": "actions_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ci_installation_id": {
+          "name": "ci_installation_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
         }
       },
       "indexes": {
-        "agent_runs_multi_agent_run_id_idx": {
-          "name": "agent_runs_multi_agent_run_id_idx",
+        "agent_runs_ci_installation_idx": {
+          "name": "agent_runs_ci_installation_idx",
           "columns": [
             {
-              "expression": "multi_agent_run_id",
+              "expression": "ci_installation_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_runs_ci_run_uq": {
+          "name": "agent_runs_ci_run_uq",
+          "columns": [
+            {
+              "expression": "github_run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "github_run_attempt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"agent_runs\".\"source\" = 'ci'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3198,12 +3359,12 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "agent_runs_multi_agent_run_id_multi_agent_runs_id_fk": {
-          "name": "agent_runs_multi_agent_run_id_multi_agent_runs_id_fk",
+        "agent_runs_ci_installation_id_ci_installations_id_fk": {
+          "name": "agent_runs_ci_installation_id_ci_installations_id_fk",
           "tableFrom": "agent_runs",
-          "tableTo": "multi_agent_runs",
+          "tableTo": "ci_installations",
           "columnsFrom": [
-            "multi_agent_run_id"
+            "ci_installation_id"
           ],
           "columnsTo": [
             "id"

@@ -38,6 +38,13 @@ export async function uploadFetch<T>(path: string, form: FormData): Promise<T> {
 }
 
 async function send<T>(path: string, init: RequestInit): Promise<T> {
+  const res = await request(path, init);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+/** fetch + error normalisation; resolves only for an ok response. */
+async function request(path: string, init: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, init);
@@ -67,9 +74,17 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     }
     throw new ApiError(message, res.status, code, details);
   }
+  return res;
+}
 
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+/** POST a JSON body and return the binary response (e.g. a zip); same error normalisation. */
+export async function downloadFetch(path: string, body?: unknown): Promise<Blob> {
+  const res = await request(path, {
+    method: "POST",
+    headers: body != null ? { "content-type": "application/json" } : {},
+    body: body != null ? JSON.stringify(body) : undefined,
+  });
+  return res.blob();
 }
 
 export const api = {
@@ -83,4 +98,6 @@ export const api = {
   del: <T>(path: string) => apiFetch<T>(path, { method: "DELETE" }),
   /** Multipart POST (file upload); same error normalisation as the rest. */
   upload: <T>(path: string, form: FormData) => uploadFetch<T>(path, form),
+  /** JSON POST that returns a Blob (zip export). */
+  download: (path: string, body?: unknown) => downloadFetch(path, body),
 };

@@ -18,6 +18,8 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  WorkflowRunMeta,
+  RunArtifactMeta,
   GitClient,
   CloneOptions,
   UnifiedDiff,
@@ -35,6 +37,7 @@ import type {
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
 import type { FetchedLink, LinkFetcher } from '../modules/intent/types.js';
+import type { RunnerBundle } from '../modules/ci/ports.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -117,6 +120,16 @@ export class MockEmbedder implements Embedder {
   readonly dims = 1536;
   async embed(texts: string[]): Promise<number[][]> {
     return texts.map((_, i) => new Array(1536).fill(0).map((_, j) => (i + j) % 2));
+  }
+}
+
+// ---------- Mock runner bundle ----------
+/** `RunnerBundle` returning fixed text (or `null` = "runner not built"). */
+export class MockRunnerBundle implements RunnerBundle {
+  constructor(private readonly text: string | null = '// mock devdigest runner bundle\n') {}
+
+  async read(): Promise<string | null> {
+    return this.text;
   }
 }
 
@@ -254,6 +267,30 @@ export class MockGitHubClient implements GitHubClient {
     _n: number,
   ): Promise<{ owner: string; name: string; number: number }[]> {
     return [];
+  }
+
+  async getDefaultBranch(_repo: RepoRef): Promise<string> {
+    return 'main';
+  }
+
+  async listPaths(_repo: RepoRef, _ref: string, _dir: string): Promise<string[]> {
+    return [];
+  }
+
+  async listWorkflowRuns(
+    _repo: RepoRef,
+    _workflowFile: string,
+    _opts: { perPage: number },
+  ): Promise<WorkflowRunMeta[]> {
+    return [];
+  }
+
+  async listRunArtifacts(_repo: RepoRef, _runId: number): Promise<RunArtifactMeta[]> {
+    return [];
+  }
+
+  async downloadArtifact(_repo: RepoRef, _artifactId: number): Promise<Uint8Array | null> {
+    return null;
   }
 
   async currentLogin(): Promise<string> {

@@ -331,6 +331,23 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     expect(existsSync(resultPath)).toBe(false); // no artifact written
   });
 
+  it('AC-33: a run without OPENROUTER_API_KEY fails before any grounded review — exit 1 and nothing posted', async () => {
+    // The model call is what fails without a key (the provider rejects the request); no review exists then.
+    const stub = makeStubLlm('throw');
+    const { fetchImpl, calls } = makeFetchRecorder();
+    const env = { ...baseDeps().env };
+    delete (env as Record<string, string | undefined>).OPENROUTER_API_KEY;
+    const result = await runCi(
+      baseDeps({ env, llm: stub.llm, fetchDiff: async () => FIXTURE_DIFF_RAW, fetchImpl }),
+    );
+
+    // Expected: a hard failure with a non-zero exit code.
+    expect(result.exitCode).toBe(1);
+    expect(result.artifact).toBeNull();
+    // Expected: no POST of any kind reached GitHub.
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+  });
+
   it('AC-36: parity — the runner\'s posted payload matches a direct local reviewPullRequest + toReviewPayload run on the same diff + deterministic model output', async () => {
     const runnerStub = makeStubLlm(GROUNDED_PLUS_HALLUCINATED_REVIEW);
     const result = await runCi(
