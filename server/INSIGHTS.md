@@ -90,6 +90,9 @@ Supersedes: 2026-12-05 · `repoIntel.getBlastRadius` is half-built (the D1 per-s
 ## Recurring Errors & Fixes
 <!-- Exact error text → root cause → fix. -->
 
+### 2026-12-24 · `git-adapter-safety` "scrubs a PAT" fails only inside an Emdash terminal (`GIT_CONFIG_COUNT`)
+**What:** `expected 'https://x-access-token:ghp_OLD@github…' to be 'https://github.com/legacy/repo.git'` in `test/git-adapter-safety.test.ts`, with no change to the adapter. Emdash injects a credential helper through `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`. With `env -u GIT_CONFIG_COUNT` the file passes 11/11; unsetting only `GIT_EDITOR` does not help. `scrubRemote` swallows the `remote get-url` error (`.catch(() => undefined)`), so a failing git call would look like "nothing to scrub". **Why it matters:** Run `env -u GIT_CONFIG_COUNT pnpm exec vitest run test/git-adapter-safety.test.ts` before you suspect a merge or the adapter. **Where:** `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`)
+
 ### 2026-12-05 · Fixed: Resync never cleared a `partial` index
 **What:** `resyncRepo` used to run only `runIncremental`, and the incremental pass keeps `'full'` only when the prior status was already full (`clean && state.status === 'full'`). A partial index therefore stayed partial after every Resync, even on a clean pass, and the Blast radius "index is partial" badge's Resync button did nothing. Now `resyncRepo` runs `indexRepo` (a full rebuild) when the prior status is not `full`. To reproduce the badge for a demo, run `update repo_index_state set status='partial'` and then press Resync. **Why it matters:** Any "repair the index" action must go through the full indexer; an incremental pass cannot upgrade the status. **Where:** `server/src/modules/repo-intel/service.ts` (`resyncRepo`), `pipeline/incremental.ts`, `test/repo-intel-resync.test.ts`
 
