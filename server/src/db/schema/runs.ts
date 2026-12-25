@@ -46,6 +46,8 @@ export const agentRuns = pgTable(
     score: integer('score'),
     /** Findings that tripped the agent's gate (severity ≥ ciFailOn). */
     blockers: integer('blockers'),
+    /** Set when the run belongs to a multi-agent run (SPEC-04); null for single runs. */
+    multiAgentRunId: uuid('multi_agent_run_id').references(() => multiAgentRuns.id, { onDelete: 'set null' }),
     // ---- CI runs (source = 'ci'), ingested from GitHub Actions on Refresh
     repo: text('repo'),
     prNumber: integer('pr_number'),
@@ -58,6 +60,7 @@ export const agentRuns = pgTable(
     }),
   },
   (t) => ({
+    multiAgentRunIdx: index('agent_runs_multi_agent_run_id_idx').on(t.multiAgentRunId),
     ciInstallationIdx: index('agent_runs_ci_installation_idx').on(t.ciInstallationId),
     ciRunUq: uniqueIndex('agent_runs_ci_run_uq')
       .on(t.githubRunId, t.githubRunAttempt)

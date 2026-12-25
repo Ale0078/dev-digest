@@ -9,8 +9,8 @@ import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } fro
 import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
 import type { PrFile } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
-import { evalOwnerOf, type EvalOwner } from "../EvalCaseFromFindingDialog/helpers";
+import { FindingCard } from "@/components/finding-card/FindingCard";
+import { evalOwnerOf, type EvalOwner } from "@/components/finding-card/EvalCaseFromFindingDialog/helpers";
 import { buildViewGroups, resolveFocus, type DiffFocusParams } from "./helpers";
 
 interface DiffTabProps {

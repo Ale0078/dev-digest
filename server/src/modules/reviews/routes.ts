@@ -1,6 +1,7 @@
+import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest } from '@devdigest/shared';
+import { MultiRunDetail, MultiRunListQuery, MultiRunSummary, RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
@@ -10,6 +11,8 @@ import { ReviewService } from './service.js';
 /**
  * reviews module.
  *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   GET    /multi-agent-runs?repoId=                   → the repo's recent multi-runs (newest first, max 20)
+ *   GET    /multi-agent-runs/:id                       → multi-run group + lane run ids
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
@@ -30,6 +33,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     async (req) => {
     const { workspaceId } = await getContext(container, req);
     const body = RunRequest.parse(req.body ?? {});
+    // SPEC-04: a chosen agent set wins over agentId/all and starts one multi-run.
+    if (body.agentIds !== undefined) {
+      const { runs, reviews, multi_run_id } = await service.runMultiReview(
+        workspaceId,
+        req.params.id,
+        body.agentIds,
+        req.log,
+      );
+      return { pr_id: req.params.id, runs, reviews, multi_run_id };
+    }
     const targets = await service.resolveTargets(workspaceId, {
       ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
       ...(body.all !== undefined ? { all: body.all } : {}),
@@ -42,6 +55,26 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     );
     return { pr_id: req.params.id, runs, reviews };
   });
+
+  // ---- Recent multi-agent runs of a repo (SPEC-04 AC-51) ----------------------
+  app.get(
+    '/multi-agent-runs',
+    { schema: { querystring: MultiRunListQuery, response: { 200: z.array(MultiRunSummary) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.listMultiRuns(workspaceId, req.query.repoId);
+    },
+  );
+
+  // ---- One multi-agent run (SPEC-04): group id → lane run ids -------------
+  app.get(
+    '/multi-agent-runs/:id',
+    { schema: { params: IdParams, response: { 200: MultiRunDetail } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.getMultiRun(workspaceId, req.params.id);
+    },
+  );
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
   // No rate limit: SSE is one long-lived connection, not burst traffic.

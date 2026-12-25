@@ -9,7 +9,7 @@ import React from "react";
 import { Icon, Badge } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
-import { evalOwnerOf } from "../EvalCaseFromFindingDialog/helpers";
+import { evalOwnerOf } from "@/components/finding-card/EvalCaseFromFindingDialog/helpers";
 import { VerdictBanner } from "../VerdictBanner";
 import { countBlockers } from "../VerdictBanner/helpers";
 import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";

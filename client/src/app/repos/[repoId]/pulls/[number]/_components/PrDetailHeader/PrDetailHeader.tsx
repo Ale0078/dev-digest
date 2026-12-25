@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback } from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
 import { RunReviewDropdown } from "../RunReviewDropdown";
 import { s } from "./styles";
@@ -13,6 +15,8 @@ interface PrDetailHeaderProps {
   findingsCount: number;
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
   githubUrl?: string | null;
+  /** SPEC-04: results page of this PR's most recent multi-agent run; null/undefined hides the button. */
+  lastMultiRunHref?: string | null;
   onSetTab: (tab: string) => void;
   onRunStart: () => void;
   onRunsStarted: () => void;
@@ -24,10 +28,12 @@ export function PrDetailHeader({
   tab,
   findingsCount,
   githubUrl,
+  lastMultiRunHref,
   onSetTab,
   onRunStart,
   onRunsStarted,
 }: PrDetailHeaderProps) {
+  const tRuns = useTranslations("runs");
   const handleRunStart = useCallback(() => {
     onRunStart();
   }, [onRunStart]);
@@ -78,6 +84,12 @@ export function PrDetailHeader({
           </div>
         </div>
         <div style={s.actions}>
+          {lastMultiRunHref && (
+            <Link href={lastMultiRunHref} style={s.linkBtn}>
+              <Icon.Users size={14} aria-hidden />
+              {tRuns("picker.lastRun")}
+            </Link>
+          )}
           <Button
             kind="ghost"
             size="sm"
